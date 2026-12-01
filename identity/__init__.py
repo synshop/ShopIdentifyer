@@ -720,84 +720,6 @@ def insert_new_rfid_token_records(tokens, rfid_token_comment="PRIMARY"):
     return []
 
 
-# Parse pasted rows of "EB ID, hex token[, decimal token]", separated by tabs, spaces or commas.
-# Returns (tokens, errors); tokens is a list of (eb_id, rfid_token_hex) and is only usable when errors is empty
-def parse_bulk_rfid_tokens(text):
-    tokens, errors = [], []
-    seen_eb_ids, seen_hex = {}, {}
-
-    for line_no, line in enumerate(text.splitlines(), start=1):
-        fields = line.replace(',', ' ').split()
-        if not fields:
-            continue
-
-        if len(fields) not in (2, 3):
-            errors.append("Line %d: expected EB ID, hex token and an optional decimal token, got \"%s\""
-                          % (line_no, line.strip()))
-            continue
-
-        eb_id, rfid_token_hex = fields[0], fields[1].upper()
-
-        if not eb_id.isdigit():
-            errors.append("Line %d: EB ID \"%s\" is not a number" % (line_no, eb_id))
-            continue
-
-        try:
-            token_value = int(rfid_token_hex, 16)
-        except ValueError:
-            errors.append("Line %d: \"%s\" is not a hex token" % (line_no, fields[1]))
-            continue
-
-        if len(fields) == 3 and (not fields[2].isdigit() or int(fields[2]) != token_value):
-            errors.append("Line %d: decimal %s doesn't match hex %s (which is %d)"
-                          % (line_no, fields[2], rfid_token_hex, token_value))
-            continue
-
-        eb_id = int(eb_id)
-        if eb_id in seen_eb_ids:
-            errors.append("Line %d: EB ID %d is also on line %d" % (line_no, eb_id, seen_eb_ids[eb_id]))
-            continue
-        if rfid_token_hex in seen_hex:
-            errors.append("Line %d: token %s is also on line %d" % (line_no, rfid_token_hex, seen_hex[rfid_token_hex]))
-            continue
-
-        seen_eb_ids[eb_id] = line_no
-        seen_hex[rfid_token_hex] = line_no
-        tokens.append((eb_id, rfid_token_hex))
-
-    if not tokens and not errors:
-        errors.append("Paste at least one row")
-
-    return tokens, errors
-
-
-# Insert several new RFID tokens at once, or none of them if any EB ID or token is already in use.
-# Returns a list of errors, empty on success
-def insert_new_rfid_token_records(tokens, rfid_token_comment="PRIMARY"):
-    db = get_db()
-    cur = db.cursor()
-
-    errors = []
-    for eb_id, rfid_token_hex in tokens:
-        cur.execute("select eb_id from rfid_tokens where rfid_token_hex = %s", (rfid_token_hex,))
-        row = cur.fetchone()
-        if row:
-            errors.append("Token %s is already in the system (EB ID %s)" % (rfid_token_hex, row[0]))
-        cur.execute("select rfid_token_hex from rfid_tokens where eb_id = %s", (eb_id,))
-        row = cur.fetchone()
-        if row:
-            errors.append("EB ID %d is already used by token %s" % (eb_id, row[0]))
-
-    if errors:
-        return errors
-
-    cur.executemany("insert into rfid_tokens (eb_id,rfid_token_hex,rfid_token_comment,eb_status) "
-                    "values (%s,%s,%s,%s)",
-                    [(eb_id, rfid_token_hex, rfid_token_comment, "ACTIVE") for eb_id, rfid_token_hex in tokens])
-    db.commit()
-    return []
-
-
 # Attach a RFID token to a member
 def assign_rfid_token(eb_id=None, stripe_id=None):
     db = get_db()
@@ -1914,32 +1836,6 @@ def show_door_access_new_token_post():
         return render_template("door_access_new_token.html", eb_id=eb_id, rfid_token_hex=rfid_token_hex,
                                rfid_token_comment=rfid_token_comment, errors=errors)
 
-    return redirect(url_for('show_door_access_get'))
-
-
-@app.route('/admin/dooraccess/newtokens', methods=['GET'])
-@login_required
-def show_door_access_bulk_new_tokens():
-    return render_template("door_access_bulk_new_tokens.html", tokens_text="", rfid_token_comment="PRIMARY",
-                           errors=[])
-
-
-@app.route('/admin/dooraccess/newtokens', methods=['POST'])
-@login_required
-def show_door_access_bulk_new_tokens_post():
-    tokens_text = request.form.get('tokens', '')
-    rfid_token_comment = request.form.get('rfid_token_comment', 'PRIMARY')
-
-    tokens, errors = parse_bulk_rfid_tokens(tokens_text)
-    if not errors:
-        errors = insert_new_rfid_token_records(tokens, rfid_token_comment)
-
-    if errors:
-        return render_template("door_access_bulk_new_tokens.html", tokens_text=tokens_text,
-                               rfid_token_comment=rfid_token_comment, errors=errors)
-
-    app.logger.info("User %s bulk added %d RFID tokens: %s" % (
-        session['email'], len(tokens), ", ".join("%d=%s" % t for t in tokens)))
     return redirect(url_for('show_door_access_get'))
 
 
