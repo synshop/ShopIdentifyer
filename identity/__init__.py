@@ -630,13 +630,23 @@ def member_is_read_only(stripe_id=None):
     return not subscription_id or subscription_id == "NA"
 
 
-# Manually insert a new RFID token into the system
-def insert_new_rfid_token_record(eb_id=None, rfid_token_hex=None, rfid_token_comment="PRIMARY"):
-    db = get_db()
-    cur = db.cursor()
-    sql_stmt = "insert into rfid_tokens (eb_id,rfid_token_hex,rfid_token_comment,eb_status) values (%s,%s,%s,%s)"
-    cur.execute(sql_stmt, (eb_id, rfid_token_hex, rfid_token_comment, "ACTIVE"))
-    db.commit()
+# Check one new token's EB ID, hex value and, optionally, its decimal value.
+# Returns ((eb_id, rfid_token_hex), None) when valid, or (None, error)
+def parse_rfid_token(eb_id, rfid_token_hex, token_decimal=None):
+    eb_id, rfid_token_hex = eb_id.strip(), rfid_token_hex.strip().upper()
+
+    if not eb_id.isdigit():
+        return None, "EB ID \"%s\" is not a number" % eb_id
+
+    try:
+        token_value = int(rfid_token_hex, 16)
+    except ValueError:
+        return None, "\"%s\" is not a hex token" % rfid_token_hex
+
+    if token_decimal is not None and (not token_decimal.isdigit() or int(token_decimal) != token_value):
+        return None, "decimal %s doesn't match hex %s (which is %d)" % (token_decimal, rfid_token_hex, token_value)
+
+    return (int(eb_id), rfid_token_hex), None
 
 
 # Parse pasted rows of "EB ID, hex token[, decimal token]", separated by tabs, spaces or commas.
@@ -655,24 +665,12 @@ def parse_bulk_rfid_tokens(text):
                           % (line_no, line.strip()))
             continue
 
-        eb_id, rfid_token_hex = fields[0], fields[1].upper()
-
-        if not eb_id.isdigit():
-            errors.append("Line %d: EB ID \"%s\" is not a number" % (line_no, eb_id))
+        token, error = parse_rfid_token(*fields)
+        if error:
+            errors.append("Line %d: %s" % (line_no, error))
             continue
 
-        try:
-            token_value = int(rfid_token_hex, 16)
-        except ValueError:
-            errors.append("Line %d: \"%s\" is not a hex token" % (line_no, fields[1]))
-            continue
-
-        if len(fields) == 3 and (not fields[2].isdigit() or int(fields[2]) != token_value):
-            errors.append("Line %d: decimal %s doesn't match hex %s (which is %d)"
-                          % (line_no, fields[2], rfid_token_hex, token_value))
-            continue
-
-        eb_id = int(eb_id)
+        eb_id, rfid_token_hex = token
         if eb_id in seen_eb_ids:
             errors.append("Line %d: EB ID %d is also on line %d" % (line_no, eb_id, seen_eb_ids[eb_id]))
             continue
@@ -690,7 +688,7 @@ def parse_bulk_rfid_tokens(text):
     return tokens, errors
 
 
-# Insert several new RFID tokens at once, or none of them if any EB ID or token is already in use.
+# Insert one or more new RFID tokens, or none of them if any EB ID or token is already in use.
 # Returns a list of errors, empty on success
 def insert_new_rfid_token_records(tokens, rfid_token_comment="PRIMARY"):
     db = get_db()
@@ -1815,14 +1813,24 @@ def show_door_access_assign_post():
 @app.route('/admin/dooraccess/newtoken', methods=['GET'])
 @login_required
 def show_door_access_new_token():
-    return render_template("door_access_new_token.html")
+    return render_template("door_access_new_token.html", eb_id="", rfid_token_hex="",
+                           rfid_token_comment="PRIMARY", errors=[])
 
 
 @app.route('/admin/dooraccess/newtoken', methods=['POST'])
 @login_required
 def show_door_access_new_token_post():
-    insert_new_rfid_token_record(eb_id=request.form['eb_id'], rfid_token_hex=request.form['rfid_token_hex'],
-                                 rfid_token_comment=request.form['rfid_token_comment'])
+    eb_id = request.form.get('eb_id', '')
+    rfid_token_hex = request.form.get('rfid_token_hex', '')
+    rfid_token_comment = request.form.get('rfid_token_comment', 'PRIMARY')
+
+    token, error = parse_rfid_token(eb_id, rfid_token_hex)
+    errors = [error] if error else insert_new_rfid_token_records([token], rfid_token_comment)
+
+    if errors:
+        return render_template("door_access_new_token.html", eb_id=eb_id, rfid_token_hex=rfid_token_hex,
+                               rfid_token_comment=rfid_token_comment, errors=errors)
+
     return redirect(url_for('show_door_access_get'))
 
 

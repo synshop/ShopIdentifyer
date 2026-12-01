@@ -24,6 +24,17 @@
     Enter the Electric Badger Slot ID, RFID Token Hex value, and any additional comments about the token
   </div>
 
+  {% if errors %}
+  <div class="alert alert-danger" role="alert">
+    <b>The token was not added:</b>
+    <ul style="margin-bottom:0px;">
+      {% for e in errors %}
+      <li>{{ e }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
   <div class="card">
 
     <div class="card-header bg-primary-subtle">
@@ -37,7 +48,7 @@
           <label for="eb_id" class="form-label"><b>EB ID:</b></label>
         </div>
         <div class="col-sm-5">
-          <input type="text" class="form-control" id="eb_id" name="eb_id">
+          <input type="text" class="form-control" id="eb_id" name="eb_id" value="{{ eb_id }}">
         </div>
       </div>
       
@@ -46,7 +57,7 @@
           <label for="rfid_token_hex" class="form-label"><b>RFID Token (Hex):</b></label>
         </div>
         <div class="col-sm-5">
-          <input type="text" class="form-control" id="rfid_token_hex" name="rfid_token_hex">
+          <input type="text" class="form-control" id="rfid_token_hex" name="rfid_token_hex" value="{{ rfid_token_hex }}">
         </div>
       </div>
 
@@ -55,7 +66,7 @@
           <label for="rfid_token_comment" class="form-label"><b>Token Comment:</b></label>
         </div>
         <div class="col-sm-5">
-          <input type="text" class="form-control" id="rfid_token_comment" name="rfid_token_comment" value="PRIMARY">
+          <input type="text" class="form-control" id="rfid_token_comment" name="rfid_token_comment" value="{{ rfid_token_comment }}">
         </div>
       </div>    
     </div>
