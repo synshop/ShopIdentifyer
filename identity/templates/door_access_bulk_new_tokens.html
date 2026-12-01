@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% set brand_href = '/admin/dooraccess' %}
+
+{% block head %}
+  <script>
+    $(document).ready(function() {
+
+      $("#btnCancel").click(function() {
+        window.location.replace("/admin/dooraccess");
+        return false;
+      });
+
+    });
+  </script>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+
+  <form class="form-horizontal" role="form" method="post">
+
+  <div class="alert bg-primary text-white" role="alert">
+    Paste one token per line: the Electric Badger Slot ID, the RFID Token Hex value and, optionally, the
+    token as a decimal number. Columns can be separated by tabs, spaces or commas. If the decimal is
+    included it must match the hex value. Nothing is saved unless every line is valid.
+  </div>
+
+  {% if errors %}
+  <div class="alert alert-danger" role="alert">
+    <b>No tokens were added. Fix these and save again:</b>
+    <ul style="margin-bottom:0px;">
+      {% for e in errors %}
+      <li>{{ e }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <div class="card">
+
+    <div class="card-header bg-primary-subtle">
+      <h5 class="card-title">Bulk add new RFID Tokens</h5>
+    </div>
+
+    <div class="card-body">
+
+      <div class="row">
+        <div class="col-sm-2 col-form-label">
+          <label for="tokens" class="form-label"><b>Tokens:</b></label>
+        </div>
+        <div class="col-sm-6">
+          <textarea class="form-control font-monospace" id="tokens" name="tokens" rows="12"
+            placeholder="Example (replace with your own rows):&#10;&#10;153	8DA8E4	9283812&#10;154	8F1E3F	9379391">{{ tokens_text }}</textarea>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <div class="col-sm-2 col-form-label">
+          <label for="rfid_token_comment" class="form-label"><b>Token Comment:</b></label>
+        </div>
+        <div class="col-sm-6">
+          <input type="text" class="form-control" id="rfid_token_comment" name="rfid_token_comment"
+            value="{{ rfid_token_comment }}">
+          <div class="form-text">Applied to every token in this batch.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-group" style="margin-top:25px;margin-bottom:50px;">
+    <div class="col-sm-offset-2 col-sm-10">
+      <button type="submit" class="btn btn-md btn-primary">Save Changes</button>
+      <button type="cancel" class="btn btn-md btn-secondary" id="btnCancel">Cancel</button>
+    </div>
+  </div>
+
+  </form>
+</div>
+{% endblock %}
