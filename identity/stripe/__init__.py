@@ -6,6 +6,20 @@ ACTIVE_SUBSCRIPTION = "active"
 PAUSED_MEMBERSHIP = "Paused Membership"
 FREE_MEMBERSHIP = "Free Membership"
 
+# Liability waiver details the signup flow writes to the Stripe customer's metadata.
+# Stored under the same names in stripe_cache and members
+WAIVER_FIELDS = (
+    "waiver_auth0_sub",
+    "waiver_dob",
+    "waiver_esign_consent",
+    "waiver_sha256",
+    "waiver_signed_at",
+    "waiver_signed_ip",
+    "waiver_signed_name",
+    "waiver_user_agent",
+    "waiver_version",
+)
+
 stripe.api_version = app.config['STRIPE_VERSION']
 stripe.api_key = app.config['STRIPE_TOKEN']
 
@@ -42,10 +56,11 @@ def get_customer_attributes(subscription):
     user["stripe_subscription_created_on"] = subscription.created
     user["stripe_subscription_id"] = subscription.id
     
-    if customer["metadata"]:
-        user["stripe_discord_username"] = customer["metadata"]["discord_id"]
-    else:
-        user["stripe_discord_username"] = ""
+    metadata = customer["metadata"] or {}
+    user["stripe_discord_username"] = metadata.get("discord_id", "")
+
+    for field in WAIVER_FIELDS:
+        user[field] = metadata.get(field)
 
     if customer["discount"]:
         user["stripe_coupon_description"] = customer["discount"]["coupon"]["name"]
@@ -55,24 +70,44 @@ def get_customer_attributes(subscription):
         user["stripe_last_payment_status"] = last_payment_intent.status
 
     sub_array = []
-    subs = stripe.Subscription.retrieve(subscription.id)
+    subs = stripe.Subscription.retrieve(subscription.id, expand=['items.data.plan.product'])
     for s in subs['items']['data']:
-        sub_array.append(s.plan.nickname)
+        # Prices without a nickname fall back to the product name, then the price id
+        product = s.plan.product
+        product_name = None if isinstance(product, str) else getattr(product, 'name', None)
+        sub_array.append(s.plan.nickname or product_name or s.plan.id)
     
     subs_string = ' + '.join(sub_array)
     user["stripe_subscription_description"] = subs_string
 
     return user
 
+# When a customer has more than one subscription, the cache keeps the one with the
+# best status (earliest in this list), then the most recently created
+SUBSCRIPTION_STATUS_PREFERENCE = ("active", "trialing", "past_due", "unpaid", "incomplete", "paused")
+
+def _subscription_rank(subscription):
+    status = subscription.status
+    status_rank = SUBSCRIPTION_STATUS_PREFERENCE.index(status) \
+        if status in SUBSCRIPTION_STATUS_PREFERENCE else len(SUBSCRIPTION_STATUS_PREFERENCE)
+    return (status_rank, -subscription.created)
+
 def get_stripe_customers(incremental=False):
-    
-    member_array = []
-    subscriptions = stripe.Subscription.list()
 
-    for subscription in subscriptions.auto_paging_iter():
-        member_array.append(get_customer_attributes(subscription))
+    # stripe_cache holds one row per customer, so pick one subscription for each
+    by_customer = {}
+    for subscription in stripe.Subscription.list().auto_paging_iter():
+        current = by_customer.get(subscription.customer)
+        if current is None:
+            by_customer[subscription.customer] = subscription
+            continue
 
-    return member_array
+        keep, drop = sorted((current, subscription), key=_subscription_rank)
+        app.logger.warning("customer %s has more than one subscription, keeping %s (%s) over %s (%s)",
+                           subscription.customer, keep.id, keep.status, drop.id, drop.status)
+        by_customer[subscription.customer] = keep
+
+    return [get_customer_attributes(s) for s in by_customer.values()]
 
 def get_realtime_stripe_info(subscription_id=None):
     
