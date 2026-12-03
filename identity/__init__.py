@@ -1854,7 +1854,7 @@ def show_report_vetted_member_list_pdf():
 @app.route('/api/admin')
 @api_login_required
 def api_admin():
-    return jsonify({"members": get_admin_view(), "events": get_event_log(n=5), "stats": stats_counts()})
+    return jsonify({"members": get_admin_view(), "events": get_event_log(n=20), "stats": stats_counts()})
 
 
 @app.route('/api/onboard')

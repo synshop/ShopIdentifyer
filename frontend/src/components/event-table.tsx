@@ -41,12 +41,14 @@ export function EventTable({
   description,
   actions,
   searchable = false,
+  pageSize = 25,
 }: {
   entries: EventLogEntry[]
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
   searchable?: boolean
+  pageSize?: number
 }) {
   return (
     <DataTable
@@ -58,7 +60,7 @@ export function EventTable({
       trackBy="event_id"
       empty="No entries here so far"
       filterPlaceholder={searchable ? 'Search events' : undefined}
-      pageSize={25}
+      pageSize={pageSize}
     />
   )
 }

@@ -24,6 +24,10 @@ type DataTableProps<T> = {
   defaultSort?: { column: Column<T>; descending?: boolean }
   // Hide the "(n)" next to the title, e.g. when the title already has the count
   hideCounter?: boolean
+  // Turn off to keep each cell on one line (the table scrolls sideways if needed)
+  wrapLines?: boolean
+  // Tighter row padding
+  compact?: boolean
 }
 
 // A Cloudscape table with optional search, column sorting and paging
@@ -40,6 +44,8 @@ export function DataTable<T>({
   headerVariant = 'h2',
   defaultSort,
   hideCounter = false,
+  wrapLines = true,
+  compact = false,
 }: DataTableProps<T>) {
   const { items: shown, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(items, {
@@ -69,7 +75,8 @@ export function DataTable<T>({
       columnDefinitions={columns}
       trackBy={trackBy}
       variant="container"
-      wrapLines
+      wrapLines={wrapLines}
+      contentDensity={compact ? 'compact' : 'comfortable'}
       empty={
         <Box textAlign="center" color="inherit" padding="s">
           {empty}

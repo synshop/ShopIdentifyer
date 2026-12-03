@@ -1,5 +1,4 @@
 import Box from '@cloudscape-design/components/box'
-import Button from '@cloudscape-design/components/button'
 import ColumnLayout from '@cloudscape-design/components/column-layout'
 import Container from '@cloudscape-design/components/container'
 import ContentLayout from '@cloudscape-design/components/content-layout'
@@ -31,11 +30,6 @@ export function LandingPage() {
         <Header
           variant="h1"
           description="Member records, RFID door access and onboarding for SYN Shop, the Las Vegas hackerspace."
-          actions={
-            <Button variant="primary" href="/login" iconName="user-profile">
-              Admin login
-            </Button>
-          }
         >
           SYN Shop Identity Management
         </Header>

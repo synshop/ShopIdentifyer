@@ -23,6 +23,9 @@ function memberWarning(m: AdminMember): string | null {
   return null
 }
 
+// A member plus their warning ('' if none), stored as a field so the search box can match it
+type MemberRow = AdminMember & { attention: string }
+
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div>
@@ -44,11 +47,24 @@ function Task({ href, label, count }: { href: string; label: string; count?: num
   )
 }
 
-const memberColumns: Column<AdminMember>[] = [
+const memberColumns: Column<MemberRow>[] = [
   {
     id: 'name',
     header: 'Full name',
-    cell: (m) => <RouterLink href={memberUrl(m.stripe_id)}>{m.full_name}</RouterLink>,
+    cell: (m) => {
+      const warning = m.attention
+      return (
+        <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
+          <RouterLink href={memberUrl(m.stripe_id)}>{m.full_name}</RouterLink>
+          {warning && (
+            // title gives a hover tooltip; iconAriaLabel is read out by screen readers
+            <span title={warning}>
+              <StatusIndicator type="warning" iconAriaLabel={warning} />
+            </span>
+          )}
+        </SpaceBetween>
+      )
+    },
     sortingField: 'full_name',
   },
   { id: 'email', header: 'Email', cell: (m) => m.email ?? '', sortingField: 'email' },
@@ -59,7 +75,6 @@ const memberColumns: Column<AdminMember>[] = [
     cell: (m) => (m.is_vetted === 'NOT VETTED' ? <Badge color="grey">NV</Badge> : <Badge color="blue">V</Badge>),
     sortingField: 'is_vetted',
   },
-  { id: 'rfid', header: 'RFIDs?', cell: (m) => (m.has_rfid ? 'Yes' : 'No'), sortingField: 'has_rfid' },
   {
     id: 'plan',
     header: 'Subscription plan',
@@ -73,20 +88,6 @@ const memberColumns: Column<AdminMember>[] = [
         </ExternalLink>
       ),
     sortingField: 'subscription_description',
-  },
-  {
-    id: 'payment',
-    header: 'Payment',
-    cell: (m) => (m.last_payment_status === null ? 'N/A' : upper(m.last_payment_status)),
-    sortingField: 'last_payment_status',
-  },
-  {
-    id: 'attention',
-    header: 'Attention',
-    cell: (m) => {
-      const warning = memberWarning(m)
-      return warning ? <StatusIndicator type="warning">{warning}</StatusIndicator> : null
-    },
   },
 ]
 
@@ -127,14 +128,17 @@ export function AdminPage() {
 
             <EventTable
               entries={events}
-              title="Last 5 door access events"
+              title="Last 20 door access events"
+              pageSize={5}
               actions={<RouterButton href="/admin/eventlog">View event log</RouterButton>}
             />
 
             <DataTable
-              items={members}
+              items={members.map((m) => ({ ...m, attention: memberWarning(m) ?? '' }))}
               columns={memberColumns}
               title="Active members"
+              wrapLines={false}
+              compact
               trackBy="stripe_id"
               empty="No active members"
               filterPlaceholder="Search members"

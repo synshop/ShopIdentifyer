@@ -2,6 +2,7 @@ import AppLayout from '@cloudscape-design/components/app-layout'
 import BreadcrumbGroup, { type BreadcrumbGroupProps } from '@cloudscape-design/components/breadcrumb-group'
 import SideNavigation, { type SideNavigationProps } from '@cloudscape-design/components/side-navigation'
 import TopNavigation from '@cloudscape-design/components/top-navigation'
+import { useState } from 'react'
 import { matchPath, Outlet, useLocation } from 'react-router'
 
 import { Flashes } from '@/components/flash'
@@ -77,6 +78,8 @@ export function AppShell() {
   const onFollow = useFollow()
   // The landing page ("/") is the only one visitors see logged out
   const isLanding = pathname === '/'
+  // The side nav starts closed on every page load; the menu button opens it
+  const [navOpen, setNavOpen] = useState(false)
 
   return (
     <>
@@ -99,6 +102,8 @@ export function AppShell() {
         headerSelector="#top-nav"
         toolsHide
         navigationHide={isLanding}
+        navigationOpen={navOpen}
+        onNavigationChange={({ detail }) => setNavOpen(detail.open)}
         navigation={
           <SideNavigation
             header={{ text: 'Admin', href: '/admin' }}
