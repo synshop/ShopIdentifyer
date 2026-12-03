@@ -3,3 +3,5 @@
 .DS_Store
 config.py
 .venv*
+identity/spa/
+frontend/node_modules/

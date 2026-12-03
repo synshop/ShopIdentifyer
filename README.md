@@ -11,6 +11,7 @@ Some of the features included are:
 
 1. Requirements
     * Python 3.10.x
+    * Node.js 20+ (to build the web interface)
     * MySQL
     * NGINX
 
@@ -93,6 +94,14 @@ Some of the features included are:
 
        ./localserver.py 
 
+8. Build the web interface. It's a React app in `frontend/` (see [frontend/README.md](frontend/README.md)) and needs Node.js 20 or newer:
+
+       cd frontend
+       npm ci
+       npm run build
+
+   This writes the app to `identity/spa/`, which Flask serves. Rebuild after every change to `frontend/`. While working on the frontend, `npm run dev` serves it at http://localhost:5173 with live reload and forwards API calls to `./localserver.py`.
+
 You can access the server at http://localhost:8000 and it should look like this:
 
 ![](docs/first-run.png)
@@ -155,6 +164,12 @@ In addition to all the development steps above, you'll need to do the steps in t
 ### NGINX Configuration
 
 You'll need to set up SSL/TLS to do development, since all the Flask routes are designed to use SSL.  The development instance is already configured to use an ad-hoc SSL generation mechanism when you start the application using `./localserver.py`, but there is more work involved to set a production instance that uses Gunicorn.  You'll need to set up a HTTP server (we choose NGINX) to terminate the SSL requests and proxy them to the Gunicorn container.  There is a very basic NGINX configuration in `nginx/default` that you should be able to use out of the box or without many changes.  You will need to provide a SSL certificate but there are many solutions available on the internet.
+
+### Deploying
+
+To run ShopIdentifyer as a Docker image on k3s, follow [k8s/README.md](k8s/README.md). The image builds the web interface itself.
+
+To run it directly with Gunicorn instead, rebuild the web interface (`cd frontend && npm ci && npm run build`) after pulling new code and before restarting Gunicorn. `identity/spa/` isn't in git, so without a build every page returns a "frontend hasn't been built" error.
 
 ### Starting, Stopping and Debugging
 

@@ -1,0 +1,148 @@
+import Badge from '@cloudscape-design/components/badge'
+import Box from '@cloudscape-design/components/box'
+import ColumnLayout from '@cloudscape-design/components/column-layout'
+import Container from '@cloudscape-design/components/container'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import Header from '@cloudscape-design/components/header'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator from '@cloudscape-design/components/status-indicator'
+
+import { type Column, DataTable } from '@/components/data-table'
+import { EventTable } from '@/components/event-table'
+import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
+import { Loaded } from '@/components/page'
+import { memberUrl, stripeCustomerUrl, upper } from '@/lib/format'
+import type { AdminMember, EventLogEntry, Stats } from '@/lib/types'
+import { useApi } from '@/lib/use-api'
+
+type AdminData = { members: AdminMember[]; events: EventLogEntry[]; stats: Stats }
+
+function memberWarning(m: AdminMember): string | null {
+  if (upper(m.subscription_description) === 'PAUSED MEMBERSHIP') return 'Paused membership'
+  if (m.last_payment_status !== null && upper(m.last_payment_status) !== 'SUCCEEDED') return 'Payment issue'
+  return null
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <Box variant="awsui-key-label">{label}</Box>
+      <Box variant="awsui-value-large">{value}</Box>
+    </div>
+  )
+}
+
+// A shortcut to a task, with how many members are waiting on it
+function Task({ href, label, count }: { href: string; label: string; count?: number }) {
+  return (
+    <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+      <RouterLink href={href} fontSize="heading-s">
+        {label}
+      </RouterLink>
+      {count !== undefined && <Badge color={count > 0 ? 'severity-medium' : 'grey'}>{count}</Badge>}
+    </SpaceBetween>
+  )
+}
+
+const memberColumns: Column<AdminMember>[] = [
+  {
+    id: 'name',
+    header: 'Full name',
+    cell: (m) => <RouterLink href={memberUrl(m.stripe_id)}>{m.full_name}</RouterLink>,
+    sortingField: 'full_name',
+  },
+  { id: 'email', header: 'Email', cell: (m) => m.email ?? '', sortingField: 'email' },
+  { id: 'discord', header: 'Discord username', cell: (m) => m.discord_username ?? '', sortingField: 'discord_username' },
+  {
+    id: 'vetted',
+    header: 'Vetted?',
+    cell: (m) => (m.is_vetted === 'NOT VETTED' ? <Badge color="grey">NV</Badge> : <Badge color="blue">V</Badge>),
+    sortingField: 'is_vetted',
+  },
+  { id: 'rfid', header: 'RFIDs?', cell: (m) => (m.has_rfid ? 'Yes' : 'No'), sortingField: 'has_rfid' },
+  {
+    id: 'plan',
+    header: 'Subscription plan',
+    cell: (m) =>
+      m.subscription_description === null ? (
+        'NO SUBSCRIPTION PLAN'
+      ) : (
+        <ExternalLink href={stripeCustomerUrl(m.stripe_id)}>
+          {upper(m.subscription_description)}
+          {upper(m.coupon) !== 'NONE' && ` + ${upper(m.coupon)}`}
+        </ExternalLink>
+      ),
+    sortingField: 'subscription_description',
+  },
+  {
+    id: 'payment',
+    header: 'Payment',
+    cell: (m) => (m.last_payment_status === null ? 'N/A' : upper(m.last_payment_status)),
+    sortingField: 'last_payment_status',
+  },
+  {
+    id: 'attention',
+    header: 'Attention',
+    cell: (m) => {
+      const warning = memberWarning(m)
+      return warning ? <StatusIndicator type="warning">{warning}</StatusIndicator> : null
+    },
+  },
+]
+
+export function AdminPage() {
+  const state = useApi<AdminData>('/api/admin')
+
+  return (
+    <ContentLayout header={<Header variant="h1">Dashboard</Header>}>
+      <Loaded state={state}>
+        {({ members, events, stats }) => (
+          <SpaceBetween size="l">
+            <Container header={<Header variant="h2">Members</Header>}>
+              <ColumnLayout columns={5} variant="text-grid" minColumnWidth={120}>
+                <Stat label="Active" value={stats.total_vetted + stats.total_not_vetted} />
+                <Stat label="Vetted" value={stats.total_vetted} />
+                <Stat label="Not vetted" value={stats.total_not_vetted} />
+                <Stat label="Free" value={stats.total_free} />
+                <Stat label="Payment issue" value={stats.total_failed_payment} />
+              </ColumnLayout>
+            </Container>
+
+            <Container header={<Header variant="h2">What do you want to do?</Header>}>
+              <ColumnLayout columns={3} variant="text-grid">
+                <SpaceBetween size="s">
+                  <Task href="/admin/onboard" label="Onboard new members" count={stats.total_need_onboarding} />
+                  <Task href="/admin/offboard" label="Offboard cancelled members" count={stats.total_need_offboarding} />
+                  <Task href="/admin/reactivate" label="Reactivate members" count={stats.total_need_reactivation} />
+                </SpaceBetween>
+                <SpaceBetween size="s">
+                  <Task href="/admin/dooraccess" label="RFID token management" />
+                  <Task href="/admin/eventlog" label="Access control event log" />
+                </SpaceBetween>
+                <SpaceBetween size="s">
+                  <Task href="/admin/reports" label="System reports" />
+                </SpaceBetween>
+              </ColumnLayout>
+            </Container>
+
+            <EventTable
+              entries={events}
+              title="Last 5 door access events"
+              actions={<RouterButton href="/admin/eventlog">View event log</RouterButton>}
+            />
+
+            <DataTable
+              items={members}
+              columns={memberColumns}
+              title="Active members"
+              trackBy="stripe_id"
+              empty="No active members"
+              filterPlaceholder="Search members"
+              defaultSort={{ column: memberColumns[0] }}
+            />
+          </SpaceBetween>
+        )}
+      </Loaded>
+    </ContentLayout>
+  )
+}

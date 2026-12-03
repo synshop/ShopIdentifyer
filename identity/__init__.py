@@ -1,7 +1,9 @@
 import base64
 import bcrypt
 import datetime
+import decimal
 import io
+import os
 import json
 import logging
 import smtplib
@@ -33,7 +35,8 @@ import MySQLdb.cursors
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-from flask import Flask, request, g, flash, redirect, make_response, render_template, jsonify, session, url_for
+from flask import Flask, request, g, redirect, make_response, jsonify, session, url_for, send_from_directory
+from flask.json.provider import DefaultJSONProvider
 
 ENCRYPTION_KEY = SettingsUtil.EncryptionKey.get()
 
@@ -1591,77 +1594,200 @@ def build_vetted_member_list_pdf(names, generated_on):
     return bytes(pdf.output())
 
 
-# Decorator for Required Auth
+# JSON encoding for API responses. Dates are sent the way the Jinja templates
+# printed them ("2026-11-25 16:27:00"), not Flask's default RFC 822 format.
+class IdentityJSONProvider(DefaultJSONProvider):
+    @staticmethod
+    def default(o):
+        if isinstance(o, datetime.datetime):
+            return str(o)
+        if isinstance(o, datetime.date):
+            return o.isoformat()
+        if isinstance(o, datetime.timedelta):
+            return str(o)
+        if isinstance(o, decimal.Decimal):
+            return int(o) if o == o.to_integral_value() else float(o)
+        if isinstance(o, (bytes, bytearray)):
+            return None
+        return DefaultJSONProvider.default(o)
+
+
+app.json = IdentityJSONProvider(app)
+
+
+def is_logged_in():
+    return session.get('logged_in') is True
+
+
+def api_error(message, status):
+    return jsonify({"error": message}), status
+
+
+# Decorator for Required Auth on file downloads (photos, PDFs)
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if session.get('logged_in') == False or session.get('logged_in') == None:
+        if not is_logged_in():
             return redirect(url_for("show_index"))
         return f(*args, **kwargs)
 
     return decorated_function
 
-# Onboarding process - this attempts to pre-populate some fields
-# when setting up a new user.
-@app.route('/member/new/<stripe_id>', methods=['GET',])
-@login_required
-def show_onboard_new_member(stripe_id):
-    app.logger.info("User %s is onboarding member %s" % (session['email'], stripe_id)) 
-    return render_template('new_member.html', member=get_new_member(stripe_id))
 
-# Onboarding process - this attempts to pre-populate some fields
-# when setting up a new user.
-@app.route('/member/new/<stripe_id>', methods=['POST',])
-@login_required
-def onboard_new_member(stripe_id):
-    insert_new_member(stripe_id, request)
-    app.logger.info("User %s successfully on-boarded member %s" % (session['email'], stripe_id))
-    return redirect(url_for("show_admin_onboard"))
+# Decorator for Required Auth on the JSON API. The React app sends people
+# back to the landing page when it gets a 401.
+def api_login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not is_logged_in():
+            return api_error("Not logged in", 401)
+        return f(*args, **kwargs)
+
+    return decorated_function
 
 
-# Show member details
-@app.route('/member/<stripe_id>')
-@login_required
-def show_member(stripe_id):
-    member = get_member(stripe_id)
-    swipes = get_member_swipe_history(stripe_id) if member['rfid_tokens'] else None
-    return render_template('show_member.html', member=member, swipes=swipes,
-                           readonly=member_is_read_only(stripe_id))
+# Cross-site forms can't set custom headers, so requiring one on every API
+# write stops another site from posting to the API with an admin's cookie
+@app.before_request
+def require_api_write_header():
+    if request.path.startswith('/api/') and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+        if request.headers.get('X-Requested-With') != 'ShopIdentifyer':
+            return api_error("Missing X-Requested-With header", 403)
 
 
-# Edit member details
-@app.route('/member/<stripe_id>/edit', methods=['GET', 'POST'])
-@login_required
-def edit_member_details(stripe_id):
-    if member_is_read_only(stripe_id):
-        app.logger.info("User %s was refused editing read-only member %s" % (session['email'], stripe_id))
-        if request.method == "POST":
-            return "This member has no Stripe subscription and can't be edited until they resubscribe.", 403
-        return redirect(url_for("show_member", stripe_id=stripe_id))
+def stats_counts():
+    return {k: v['count'] for k, v in get_public_stats().items()}
 
-    # update_member() saves the stripe_id in the form, so it must be the member checked above
-    if request.method == "POST" and request.form.get('stripe_id') != stripe_id:
-        return "Member ID in the form doesn't match the URL.", 400
 
-    if request.method == "GET":
-        user = get_member(stripe_id)
-        app.logger.info("User %s is editing member %s " % (session['email'], stripe_id))
-        return render_template('edit_member.html', member=user)
+# ---------------------------------------------------------------------------
+# React app (frontend/, built into identity/spa by `npm run build`)
+# ---------------------------------------------------------------------------
 
-    if request.method == "POST":
-        # No file chosen leaves the stored vetting document as is
-        vetting_doc = request.files.get('vetting_doc')
-        pdf = vetting_doc.read() if vetting_doc and vetting_doc.filename else None
-        if pdf is not None and not pdf.startswith(b'%PDF-'):
-            return "The vetting document must be a PDF.", 400
+SPA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spa')
 
-        update_member(request)
-        if pdf is not None:
-            update_member_vetting_doc(stripe_id, pdf)
-            app.logger.info("User %s attached a vetting document to member %s" % (session['email'], stripe_id))
-        app.logger.info("User %s updated member %s" % (session['email'], stripe_id))
-        return redirect(url_for("show_admin", _scheme='https', _external=True))
 
+def serve_spa():
+    if not os.path.exists(os.path.join(SPA_DIR, 'index.html')):
+        return ("The frontend hasn't been built. Run `npm ci && npm run build` in the frontend/ folder.",
+                503, {'Content-Type': 'text/plain'})
+    response = send_from_directory(SPA_DIR, 'index.html')
+    # index.html names the current hashed bundles, so it must never be cached
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+@app.route('/assets/<path:filename>')
+def spa_assets(filename):
+    # Bundle file names contain a content hash, so they can be cached forever
+    response = send_from_directory(os.path.join(SPA_DIR, 'assets'), filename)
+    response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
+
+
+# Pages handled by the React router. The URLs are the ones the Jinja app used,
+# so bookmarks keep working.
+SPA_ADMIN_PAGES = (
+    '/admin',
+    '/admin/onboard',
+    '/admin/offboard',
+    '/admin/reactivate',
+    '/admin/dooraccess',
+    '/admin/dooraccess/assign',
+    '/admin/dooraccess/newtoken',
+    '/admin/dooraccess/newtokens',
+    '/admin/dooraccess/tokenattributes/edit',
+    '/admin/eventlog',
+    '/admin/reports',
+    '/admin/reports/missing-vetted-membership-form',
+    '/admin/reports/missing-liability-waiver',
+    '/member/new/<stripe_id>',
+    '/member/<stripe_id>',
+    '/member/<stripe_id>/edit',
+)
+
+
+def show_spa_admin_page(**kwargs):
+    if not is_logged_in():
+        return redirect(url_for("show_index"))
+    return serve_spa()
+
+
+for rule in SPA_ADMIN_PAGES:
+    app.add_url_rule(rule, endpoint='spa:' + rule, view_func=show_spa_admin_page, methods=['GET'])
+
+
+# Landing Page
+@app.route('/')
+def show_index():
+    if is_logged_in():
+        return redirect('/admin')
+    return serve_spa()
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+@app.route("/callback", methods=["GET", "POST"])
+def auth0_callback():
+    try:
+        token = oauth.auth0.authorize_access_token()
+        session["user"] = token
+        email = token['userinfo']['email']
+
+        if is_admin(email):
+            app.logger.info(f'CB - {email} is classified as an admin, redirecting to /admin...')
+            session['logged_in'] = True
+            session['email'] = email
+            return redirect('/admin')
+        else:
+            app.logger.info(f'CB - {email} IS NOT classified as an admin, redirecting to /...')
+            session['logged_in'] = False
+            return redirect(url_for("show_index"))
+
+    except OAuthError as e:
+        app.logger.info(e)
+        return redirect(url_for("show_index"))
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def show_login():
+    redirect_uri=url_for("auth0_callback", _external=True)
+    return oauth.auth0.authorize_redirect(redirect_uri)
+
+
+@app.route('/logout')
+def show_logout():
+    session.pop('logged_in', False)
+    session.pop('email', False)
+    return redirect(url_for('show_index'))
+
+
+@app.route('/api/session')
+def api_session():
+    return jsonify({"logged_in": is_logged_in(), "email": session.get('email') if is_logged_in() else None})
+
+
+# ---------------------------------------------------------------------------
+# Public endpoints
+# ---------------------------------------------------------------------------
+
+# API for public stats, JSON
+@app.route('/api/public_stats')
+def api_public_stats():
+    return jsonify(stats_counts())
+
+
+# Door Access Event Webhook
+@app.route('/logevent', methods=['POST'])
+def show_event_log():
+    insert_log_event(request)
+    return jsonify({"status": 200})
+
+
+# ---------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------
 
 # Get member's signed Vetted Membership PDF
 @app.route('/member/<stripe_id>/files/Vetted_Membership_Form.pdf')
@@ -1705,194 +1831,6 @@ def show_member_photo(stripe_id):
     return response
 
 
-# Door Access Event Webhook
-@app.route('/logevent', methods=['POST'])
-def show_event_log():
-    insert_log_event(request)
-    return jsonify({"status": 200})
-
-
-# Landing Page Routes
-@app.route('/')
-def show_index():
-    if session.get('logged_in') == False or session.get('logged_in') == None:
-        return render_template('index.html', stats=get_public_stats())
-    else:
-        return redirect(url_for('show_admin'))
-
-
-@app.route("/callback", methods=["GET", "POST"])
-def auth0_callback():
-    try:
-        token = oauth.auth0.authorize_access_token()
-        session["user"] = token
-        email = token['userinfo']['email']
-
-        if is_admin(email):
-            app.logger.info(f'CB - {email} is classified as an admin, redirecting to /admin...')
-            session['logged_in'] = True
-            session['email'] = email
-            return redirect(url_for("show_admin"))
-        else:
-            app.logger.info(f'CB - {email} IS NOT classified as an admin, redirecting to /...')
-            session['logged_in'] = False
-            print(session)
-            return redirect(url_for("show_index"))
-
-    except OAuthError as e:
-        app.logger.info(e)
-        return redirect(url_for("show_index"))
-
-
-# API for public stats, JSON
-@app.route('/api/public_stats')
-def api_public_stats():
-    statsClean = {}
-    for k, v in get_public_stats().items():
-        statsClean[k] = v['count']
-    return jsonify(statsClean)
-
-
-@app.route('/login', methods=['GET', 'POST'])
-def show_login():
-    redirect_uri=url_for("auth0_callback", _external=True)
-    return oauth.auth0.authorize_redirect(redirect_uri)
-
-
-@app.route('/logout')
-def show_logout():
-    session.pop('logged_in', False)
-    session.pop('email', False)
-    return redirect(url_for('show_index'))
-
-
-@app.route('/admin')
-@login_required
-def show_admin():
-    e = get_admin_view()
-    el = get_event_log(n=5)
-    us = get_public_stats()
-    return render_template('admin.html', entries=e, el=el, us=us)
-
-
-@app.route('/admin/onboard')
-@login_required
-def show_admin_onboard():
-
-    m = get_members_to_onboard()
-    s = get_public_stats()
-    scr = get_kv_item('stripe_cache_rebuild')
-    return render_template('onboard.html',members=m, stats=s, stripe_cache_rebuild=scr)
-
-
-@app.route('/admin/dooraccess', methods=['GET'])
-@login_required
-def show_door_access_get():
-    u = get_unassigned_rfid_tokens()
-    a = get_assigned_rfid_tokens()
-    return render_template('door_access.html', unassigned=u, assigned=a)
-
-
-@app.route('/admin/dooraccess/assign', methods=['GET'])
-@login_required
-def show_door_access_assign_get():
-    eb_id = request.args.get('eb_id')
-    rfid_token_hex = request.args.get('rfid_token_hex')
-    return render_template('door_access_assign.html', entries=get_members_for_rfid_association(),e=eb_id, r=rfid_token_hex) 
-
-
-@app.route('/admin/dooraccess/assign', methods=['POST'])
-@login_required
-def show_door_access_assign_post():
-    stripe_id = request.form.get('stripe_id')
-    eb_id = request.form.get('eb_id')
-    assign_rfid_token(eb_id=eb_id, stripe_id=stripe_id)
-    return redirect(url_for('show_door_access_get'))
-
-
-@app.route('/admin/dooraccess/newtoken', methods=['GET'])
-@login_required
-def show_door_access_new_token():
-    return render_template("door_access_new_token.html", eb_id="", rfid_token_hex="",
-                           rfid_token_comment="PRIMARY", errors=[])
-
-
-@app.route('/admin/dooraccess/newtoken', methods=['POST'])
-@login_required
-def show_door_access_new_token_post():
-    eb_id = request.form.get('eb_id', '')
-    rfid_token_hex = request.form.get('rfid_token_hex', '')
-    rfid_token_comment = request.form.get('rfid_token_comment', 'PRIMARY')
-
-    token, error = parse_rfid_token(eb_id, rfid_token_hex)
-    errors = [error] if error else insert_new_rfid_token_records([token], rfid_token_comment)
-
-    if errors:
-        return render_template("door_access_new_token.html", eb_id=eb_id, rfid_token_hex=rfid_token_hex,
-                               rfid_token_comment=rfid_token_comment, errors=errors)
-
-    return redirect(url_for('show_door_access_get'))
-
-
-@app.route('/admin/dooraccess/newtokens', methods=['GET'])
-@login_required
-def show_door_access_bulk_new_tokens():
-    return render_template("door_access_bulk_new_tokens.html", tokens_text="", rfid_token_comment="PRIMARY",
-                           errors=[])
-
-
-@app.route('/admin/dooraccess/newtokens', methods=['POST'])
-@login_required
-def show_door_access_bulk_new_tokens_post():
-    tokens_text = request.form.get('tokens', '')
-    rfid_token_comment = request.form.get('rfid_token_comment', 'PRIMARY')
-
-    tokens, errors = parse_bulk_rfid_tokens(tokens_text)
-    if not errors:
-        errors = insert_new_rfid_token_records(tokens, rfid_token_comment)
-
-    if errors:
-        return render_template("door_access_bulk_new_tokens.html", tokens_text=tokens_text,
-                               rfid_token_comment=rfid_token_comment, errors=errors)
-
-    app.logger.info("User %s bulk added %d RFID tokens: %s" % (
-        session['email'], len(tokens), ", ".join("%d=%s" % t for t in tokens)))
-    return redirect(url_for('show_door_access_get'))
-
-
-@app.route('/admin/dooraccess/tokenattributes/edit', methods=['GET'])
-@login_required
-def show_door_access_token_attributes_get():
-    rfid_token_hex = request.args.get('rfid_token_hex')
-    return render_template('door_access_modify_attributes.html', e=get_rfid_token_attributes(rfid_token_hex))
-
-
-@app.route('/admin/dooraccess/tokenattributes/edit', methods=['POST'])
-@login_required
-def show_door_access_token_attributes_post():
-    update_rfid_token_attributes(request)
-    return redirect(url_for('show_door_access_get'))
-
-
-@app.route('/admin/dooraccess/tokenattributes/transfer', methods=['POST'])
-@login_required
-def show_door_access_token_unassign():
-    unassign_rfid_token(request.form['eb_id'])
-    return redirect(url_for('show_door_access_get'))
-
-@app.route('/admin/eventlog', methods=['GET'])
-@login_required
-def show_eventlog_landing():
-    return render_template('event_log.html', entries=get_event_log(), top_logins=get_top_logins(),
-                           year=datetime.date.today().year)
-
-
-@app.route('/admin/reports', methods=['GET'])
-@login_required
-def show_reports_landing():
-    return render_template('reports.html')
-
-
 @app.route('/admin/reports/vetted-member-list.pdf', methods=['GET'])
 @login_required
 def show_report_vetted_member_list_pdf():
@@ -1909,48 +1847,199 @@ def show_report_vetted_member_list_pdf():
     return response
 
 
-@app.route('/admin/reports/missing-vetted-membership-form', methods=['GET'])
-@login_required
-def show_report_missing_vetted_membership_form():
-    return render_template('report_missing_vetted_membership_form.html', members=get_vetted_members_without_form())
+# ---------------------------------------------------------------------------
+# Admin JSON API
+# ---------------------------------------------------------------------------
+
+@app.route('/api/admin')
+@api_login_required
+def api_admin():
+    return jsonify({"members": get_admin_view(), "events": get_event_log(n=5), "stats": stats_counts()})
 
 
-@app.route('/admin/reports/missing-liability-waiver', methods=['GET'])
-@login_required
-def show_report_missing_liability_waiver():
-    return render_template('report_missing_liability_waiver.html', members=get_active_members_without_waiver())
+@app.route('/api/onboard')
+@api_login_required
+def api_onboard():
+    return jsonify({"members": get_members_to_onboard(), "stats": stats_counts(),
+                    "stripe_cache_rebuild": get_kv_item('stripe_cache_rebuild')})
 
 
-@app.route('/admin/reactivate', methods=['GET'])
-@login_required
-def show_reactivate_member():
-    return render_template('reactivate.html', inactive_members=get_inactive_members())
+# Onboarding process - this attempts to pre-populate some fields
+# when setting up a new user.
+@app.route('/api/members/new/<stripe_id>', methods=['GET'])
+@api_login_required
+def api_new_member(stripe_id):
+    try:
+        member = get_new_member(stripe_id)
+    except IndexError:
+        return api_error("No Stripe customer %s is waiting to be onboarded." % (stripe_id,), 404)
+    app.logger.info("User %s is onboarding member %s" % (session['email'], stripe_id))
+    return jsonify(member)
 
 
-@app.route('/admin/offboard', methods=['GET'])
-@login_required
-def show_offboard_members():
-    return render_template('offboard.html', members=get_members_to_offboard(),
-                           stripe_cache_rebuild=get_kv_item('stripe_cache_rebuild'))
+@app.route('/api/members/new/<stripe_id>', methods=['POST'])
+@api_login_required
+def api_onboard_new_member(stripe_id):
+    insert_new_member(stripe_id, request)
+    app.logger.info("User %s successfully on-boarded member %s" % (session['email'], stripe_id))
+    return jsonify({"ok": True})
 
 
-@app.route('/admin/offboard/<stripe_id>', methods=['POST'])
-@login_required
-def offboard_member_post(stripe_id):
+# Member details, plus door swipes when they have RFID tokens
+@app.route('/api/members/<stripe_id>', methods=['GET'])
+@api_login_required
+def api_member(stripe_id):
+    try:
+        member = get_member(stripe_id)
+    except IndexError:
+        return api_error("No member %s in the system." % (stripe_id,), 404)
+    swipes = get_member_swipe_history(stripe_id) if member['rfid_tokens'] else None
+    return jsonify({"member": member, "swipes": swipes, "readonly": member_is_read_only(stripe_id)})
+
+
+# Edit member details (multipart form, since it can carry the vetting document)
+@app.route('/api/members/<stripe_id>', methods=['POST'])
+@api_login_required
+def api_edit_member(stripe_id):
+    if member_is_read_only(stripe_id):
+        app.logger.info("User %s was refused editing read-only member %s" % (session['email'], stripe_id))
+        return api_error("This member has no Stripe subscription and can't be edited until they resubscribe.", 403)
+
+    # update_member() saves the stripe_id in the form, so it must be the member checked above
+    if request.form.get('stripe_id') != stripe_id:
+        return api_error("Member ID in the form doesn't match the URL.", 400)
+
+    # No file chosen leaves the stored vetting document as is
+    vetting_doc = request.files.get('vetting_doc')
+    pdf = vetting_doc.read() if vetting_doc and vetting_doc.filename else None
+    if pdf is not None and not pdf.startswith(b'%PDF-'):
+        return api_error("The vetting document must be a PDF.", 400)
+
+    update_member(request)
+    if pdf is not None:
+        update_member_vetting_doc(stripe_id, pdf)
+        app.logger.info("User %s attached a vetting document to member %s" % (session['email'], stripe_id))
+    app.logger.info("User %s updated member %s" % (session['email'], stripe_id))
+    return jsonify({"ok": True})
+
+
+@app.route('/api/dooraccess', methods=['GET'])
+@api_login_required
+def api_door_access():
+    return jsonify({"unassigned": get_unassigned_rfid_tokens(), "assigned": get_assigned_rfid_tokens()})
+
+
+@app.route('/api/dooraccess/assignable-members', methods=['GET'])
+@api_login_required
+def api_door_access_assignable_members():
+    return jsonify(get_members_for_rfid_association())
+
+
+@app.route('/api/dooraccess/assign', methods=['POST'])
+@api_login_required
+def api_door_access_assign():
+    assign_rfid_token(eb_id=request.form.get('eb_id'), stripe_id=request.form.get('stripe_id'))
+    return jsonify({"ok": True})
+
+
+@app.route('/api/dooraccess/tokens', methods=['POST'])
+@api_login_required
+def api_door_access_new_token():
+    token, error = parse_rfid_token(request.form.get('eb_id', ''), request.form.get('rfid_token_hex', ''))
+    errors = [error] if error else insert_new_rfid_token_records(
+        [token], request.form.get('rfid_token_comment', 'PRIMARY'))
+    if errors:
+        return jsonify({"error": "The token was not added.", "errors": errors}), 400
+    return jsonify({"ok": True})
+
+
+# Add many tokens from pasted rows, or none of them if any row is invalid
+@app.route('/api/dooraccess/tokens/bulk', methods=['POST'])
+@api_login_required
+def api_door_access_bulk_new_tokens():
+    tokens, errors = parse_bulk_rfid_tokens(request.form.get('tokens', ''))
+    if not errors:
+        errors = insert_new_rfid_token_records(tokens, request.form.get('rfid_token_comment', 'PRIMARY'))
+    if errors:
+        return jsonify({"error": "No tokens were added. Fix these and save again.", "errors": errors}), 400
+
+    app.logger.info("User %s bulk added %d RFID tokens: %s" % (
+        session['email'], len(tokens), ", ".join("%d=%s" % t for t in tokens)))
+    return jsonify({"ok": True, "count": len(tokens)})
+
+
+@app.route('/api/dooraccess/tokens/<rfid_token_hex>', methods=['GET'])
+@api_login_required
+def api_door_access_token(rfid_token_hex):
+    token = get_rfid_token_attributes(rfid_token_hex)
+    if token is None:
+        return api_error("No RFID token %s in the system." % (rfid_token_hex,), 404)
+    return jsonify(token)
+
+
+@app.route('/api/dooraccess/tokens/<rfid_token_hex>', methods=['POST'])
+@api_login_required
+def api_door_access_token_update(rfid_token_hex):
+    # update_rfid_token_attributes() reads the token from the form, so it must be this one
+    if request.form.get('rfid_token_hex') != rfid_token_hex:
+        return api_error("RFID token in the form doesn't match the URL.", 400)
+    update_rfid_token_attributes(request)
+    return jsonify({"ok": True})
+
+
+@app.route('/api/dooraccess/unassign', methods=['POST'])
+@api_login_required
+def api_door_access_unassign():
+    unassign_rfid_token(request.form['eb_id'])
+    return jsonify({"ok": True})
+
+
+@app.route('/api/eventlog', methods=['GET'])
+@api_login_required
+def api_event_log():
+    return jsonify({"entries": get_event_log(), "top_logins": get_top_logins(),
+                    "year": datetime.date.today().year})
+
+
+@app.route('/api/reports/missing-vetted-membership-form', methods=['GET'])
+@api_login_required
+def api_report_missing_vetted_membership_form():
+    return jsonify(get_vetted_members_without_form())
+
+
+@app.route('/api/reports/missing-liability-waiver', methods=['GET'])
+@api_login_required
+def api_report_missing_liability_waiver():
+    return jsonify(get_active_members_without_waiver())
+
+
+@app.route('/api/reactivate', methods=['GET'])
+@api_login_required
+def api_reactivate():
+    return jsonify(get_inactive_members())
+
+
+@app.route('/api/offboard', methods=['GET'])
+@api_login_required
+def api_offboard():
+    return jsonify({"members": get_members_to_offboard(),
+                    "stripe_cache_rebuild": get_kv_item('stripe_cache_rebuild')})
+
+
+@app.route('/api/offboard/<stripe_id>', methods=['POST'])
+@api_login_required
+def api_offboard_member(stripe_id):
     member = next((m for m in get_members_to_offboard() if m['stripe_id'] == stripe_id), None)
 
     # Only offboard members on the list, never someone with a current subscription
     if member is None:
-        return render_template('offboard.html', members=get_members_to_offboard(),
-                               stripe_cache_rebuild=get_kv_item('stripe_cache_rebuild'),
-                               error="That member can't be offboarded: they have a Stripe subscription or "
-                                     "nothing left to revoke.")
+        return api_error("That member can't be offboarded: they have a Stripe subscription or "
+                         "nothing left to revoke.", 409)
 
     if member['rfid_tokens'] and request.form.get('controller_confirmed') != 'yes':
-        return render_template('offboard.html', members=get_members_to_offboard(),
-                               stripe_cache_rebuild=get_kv_item('stripe_cache_rebuild'),
-                               error="Confirm that %s's card(s) have been removed from the door controller "
-                                     "before offboarding." % (member['full_name'],))
+        return api_error("Confirm that %s's card(s) have been removed from the door controller "
+                         "before offboarding." % (member['full_name'],), 400)
 
     results = offboard_member(stripe_id)
-    return render_template('offboard_result.html', member=member, results=results)
+    return jsonify({"member": member,
+                    "results": [{"step": step, "ok": ok, "detail": detail} for step, ok, detail in results]})

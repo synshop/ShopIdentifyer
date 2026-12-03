@@ -1,0 +1,13 @@
+.git
+.idea
+.venv*
+venv
+activate
+docs
+utils
+**/__pycache__
+**/*.pyc
+identity/config.py
+# Built inside the image by the frontend stage
+frontend/node_modules
+identity/spa
