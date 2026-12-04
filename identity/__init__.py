@@ -1997,7 +1997,7 @@ def api_door_access_unassign():
 @app.route('/api/eventlog', methods=['GET'])
 @api_login_required
 def api_event_log():
-    return jsonify({"entries": get_event_log(), "top_logins": get_top_logins(),
+    return jsonify({"entries": get_event_log(n=1000), "top_logins": get_top_logins(),
                     "year": datetime.date.today().year})
 
 

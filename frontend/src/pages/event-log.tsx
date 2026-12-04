@@ -53,7 +53,7 @@ export function EventLogPage() {
             <EventTable
               entries={entries}
               title="Recent events"
-              description="The last 100 swipes, newest first. ACCESS_GRANT means the door opened and ACCESS_DENY means it didn't."
+              description="The last 1,000 swipes, newest first. ACCESS_GRANT means the door opened and ACCESS_DENY means it didn't."
               searchable
             />
 

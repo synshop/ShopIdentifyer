@@ -19,6 +19,10 @@ type DataTableProps<T> = {
   trackBy?: TableProps.TrackBy<T>
   // Adds a search box; leave off for short tables
   filterPlaceholder?: string
+  // Which item fields the search box looks at (default: all of them)
+  filterFields?: string[]
+  // More filter controls, e.g. a dropdown, shown beside the search box
+  filterControls?: ReactNode
   pageSize?: number
   headerVariant?: 'h1' | 'h2' | 'h3'
   defaultSort?: { column: Column<T>; descending?: boolean }
@@ -40,6 +44,8 @@ export function DataTable<T>({
   empty,
   trackBy,
   filterPlaceholder,
+  filterFields,
+  filterControls,
   pageSize = 50,
   headerVariant = 'h2',
   defaultSort,
@@ -49,12 +55,7 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const { items: shown, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(items, {
-      filtering: filterPlaceholder
-        ? {
-            empty: <Box color="inherit">{empty}</Box>,
-            noMatch: <Box color="inherit">Nothing matches your search.</Box>,
-          }
-        : undefined,
+      filtering: filterPlaceholder ? { fields: filterFields } : undefined,
       sorting: defaultSort
         ? { defaultState: { sortingColumn: defaultSort.column, isDescending: defaultSort.descending } }
         : {},
@@ -79,7 +80,7 @@ export function DataTable<T>({
       contentDensity={compact ? 'compact' : 'comfortable'}
       empty={
         <Box textAlign="center" color="inherit" padding="s">
-          {empty}
+          {filtered ? 'Nothing matches your search.' : empty}
         </Box>
       }
       header={
@@ -89,12 +90,17 @@ export function DataTable<T>({
       }
       filter={
         filterPlaceholder ? (
-          <TextFilter
-            {...filterProps}
-            filteringPlaceholder={filterPlaceholder}
-            filteringAriaLabel={filterPlaceholder}
-            countText={`${filteredItemsCount ?? 0} matches`}
-          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ flex: '1 1 280px', maxWidth: 480 }}>
+              <TextFilter
+                {...filterProps}
+                filteringPlaceholder={filterPlaceholder}
+                filteringAriaLabel={filterPlaceholder}
+                countText={`${filteredItemsCount ?? 0} matches`}
+              />
+            </div>
+            {filterControls}
+          </div>
         ) : undefined
       }
       pagination={items.length > pageSize ? <Pagination {...paginationProps} /> : undefined}
