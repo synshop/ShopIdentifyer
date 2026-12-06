@@ -1,7 +1,9 @@
 #!/bin/bash
-VERSION=0.4.8
+VERSION=0.4.9
 docker build -t shopidentifyer:$VERSION .
-sudo docker save shopidentifyer:$VERSION | sudo k3s ctr images import -
+# Ask for the sudo password up front, so the prompt isn't mixed into the pipeline's output
+sudo -v
+docker save shopidentifyer:$VERSION | sudo k3s ctr images import -
 sed -i "s/image: shopidentifyer:.*/image: shopidentifyer:$VERSION/" k8s/deployment.yaml
 kubectl apply -f k8s/deployment.yaml
 kubectl -n shopidentifyer rollout status deploy/shopidentifyer
