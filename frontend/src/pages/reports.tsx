@@ -16,9 +16,27 @@ import { useApi } from '@/lib/use-api'
 
 type Report = { name: string; description: string; action: ReactNode }
 
+// Shared by the reports list and each report's page heading
+const NAMES = {
+  vettedList: 'Vetted Member List',
+  missingForm: 'Members without a Vetted Membership Form',
+  missingWaiver: 'Members without a Liability Waiver',
+  badges: 'Member Badges',
+}
+
+// A report page's heading and browser tab title
+function ReportHeader({ name }: { name: string }) {
+  return (
+    <>
+      <title>{`SYN Shop Admin Interface - ${name}`}</title>
+      <Header variant="h1">{name}</Header>
+    </>
+  )
+}
+
 const reports: Report[] = [
   {
-    name: 'Vetted Member List',
+    name: NAMES.vettedList,
     description: 'The full name of every active, vetted member, in alphabetical order.',
     action: (
       <Button href="/admin/reports/vetted-member-list.pdf" target="_blank" iconName="external" iconAlign="right">
@@ -27,17 +45,17 @@ const reports: Report[] = [
     ),
   },
   {
-    name: 'Members without a Vetted Membership Form',
+    name: NAMES.missingForm,
     description: 'Active, vetted members who have no signed Vetted Membership Form on file.',
     action: <RouterButton href="/admin/reports/missing-vetted-membership-form">View</RouterButton>,
   },
   {
-    name: 'Members without a Liability Waiver',
+    name: NAMES.missingWaiver,
     description: 'Active members who have no signed electronic liability waiver on file.',
     action: <RouterButton href="/admin/reports/missing-liability-waiver">View</RouterButton>,
   },
   {
-    name: 'Member Badges',
+    name: NAMES.badges,
     description: 'Who holds each badge, such as a VCarve Pro license or a Mentor badge.',
     action: <RouterButton href="/admin/reports/badges">View</RouterButton>,
   },
@@ -64,12 +82,14 @@ export function ReportsPage() {
 }
 
 function ReportPage({
+  name,
   title,
   intro,
   apiPath,
   columns,
   empty,
 }: {
+  name: string
   title: (count: number) => string
   intro: ReactNode
   apiPath: string
@@ -78,7 +98,7 @@ function ReportPage({
 }) {
   const state = useApi<ReportMember[]>(apiPath)
   return (
-    <ContentLayout header={<Header variant="h1">Report</Header>}>
+    <ContentLayout header={<ReportHeader name={name} />}>
       <SpaceBetween size="l">
         <Alert type="info">{intro}</Alert>
         <Loaded state={state}>
@@ -103,6 +123,7 @@ function ReportPage({
 export function MissingVettedFormReportPage() {
   return (
     <ReportPage
+      name={NAMES.missingForm}
       title={(n) => `${n} member(s) without a Vetted Membership Form`}
       intro="These active, vetted members have no signed Vetted Membership Form on file. To attach one, click the member's name and upload the form on their edit page."
       apiPath="/api/reports/missing-vetted-membership-form"
@@ -123,6 +144,7 @@ export function MissingVettedFormReportPage() {
 export function MissingWaiverReportPage() {
   return (
     <ReportPage
+      name={NAMES.missingWaiver}
       title={(n) => `${n} member(s) without a liability waiver`}
       intro="These active members have no signed electronic liability waiver on file. Waivers are signed during Stripe signup and appear here after the next Stripe cache rebuild."
       apiPath="/api/reports/missing-liability-waiver"
@@ -192,7 +214,7 @@ function BadgeHoldersTable({ badges, holders }: { badges: BadgeType[]; holders: 
 export function BadgeReportPage() {
   const state = useApi<{ badges: BadgeType[]; holders: BadgeHolder[] }>('/api/reports/badges')
   return (
-    <ContentLayout header={<Header variant="h1">Report</Header>}>
+    <ContentLayout header={<ReportHeader name={NAMES.badges} />}>
       <SpaceBetween size="l">
         <Alert type="info">
           Members keep their badges when they're offboarded, so check the member status column for licenses held by
