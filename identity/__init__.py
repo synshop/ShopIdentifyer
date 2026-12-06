@@ -10,6 +10,7 @@ import smtplib
 import time
 import requests
 import urllib
+import zoneinfo
 
 from email.message import EmailMessage
 from functools import wraps
@@ -550,7 +551,16 @@ def get_member_discord_id(discord_username=None):
 DISCORD_EVENT_EXTERNAL = 3
 DISCORD_EVENT_STATUS = {1: 'SCHEDULED', 2: 'ACTIVE', 3: 'COMPLETED', 4: 'CANCELED'}
 DISCORD_EVENTS_CACHE_SECONDS = 300
+SHOP_TIMEZONE = zoneinfo.ZoneInfo('America/Los_Angeles')
+SORT_LAST = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
 _discord_events_cache = {'fetched_at': 0, 'events': []}
+
+
+# Discord gives event times in UTC; convert one to the shop's local time, same ISO format
+def discord_time_to_local(timestamp=None):
+    if not timestamp:
+        return None
+    return datetime.datetime.fromisoformat(timestamp).astimezone(SHOP_TIMEZONE).isoformat()
 
 
 # The guild's scheduled events (Discord only returns upcoming and in-progress ones),
@@ -583,14 +593,14 @@ def get_discord_scheduled_events():
             'id': e['id'],
             'name': e.get('name'),
             'description': e.get('description'),
-            'start_time': e.get('scheduled_start_time'),
-            'end_time': e.get('scheduled_end_time'),
+            'start_time': discord_time_to_local(e.get('scheduled_start_time')),
+            'end_time': discord_time_to_local(e.get('scheduled_end_time')),
             'status': DISCORD_EVENT_STATUS.get(e.get('status'), 'UNKNOWN'),
             'location': location,
             'interested_count': e.get('user_count', 0),
             'url': f'https://discord.com/events/{GUILD_ID}/{e["id"]}',
         })
-    events.sort(key=lambda ev: ev['start_time'] or '')
+    events.sort(key=lambda ev: datetime.datetime.fromisoformat(ev['start_time']) if ev['start_time'] else SORT_LAST)
 
     _discord_events_cache['events'] = events
     _discord_events_cache['fetched_at'] = time.time()
