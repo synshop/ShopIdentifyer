@@ -1270,7 +1270,8 @@ def insert_log_event(request=None):
     entry = cur.fetchone()
     
     if entry != None:
-        stripe_id = entry[0]
+        # An unassigned token has a NULL stripe_id, but event_log.stripe_id is NOT NULL
+        stripe_id = entry[0] or "NA"
         rfid_token_comment = entry[1]
 
         sql_stmt = "select sc.full_name, sc.discord_username from stripe_cache sc where sc.stripe_id = %s"
