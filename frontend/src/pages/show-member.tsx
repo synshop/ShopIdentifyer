@@ -91,6 +91,20 @@ export function ShowMemberPage() {
               </ColumnLayout>
             </Container>
 
+            <Container header={<Header variant="h2">Badges</Header>}>
+              {m.badges.length === 0 ? (
+                <Box color="text-status-inactive">No badges</Box>
+              ) : (
+                <SpaceBetween direction="horizontal" size="xs">
+                  {m.badges.map((b) => (
+                    <Badge key={b.badge_id} color="blue">
+                      {b.name}
+                    </Badge>
+                  ))}
+                </SpaceBetween>
+              )}
+            </Container>
+
             <ColumnLayout columns={3}>
               <Container header={<Header variant="h2">Emergency contact</Header>} fitHeight>
                 <KeyValuePairs

@@ -1,15 +1,17 @@
 import Alert from '@cloudscape-design/components/alert'
+import Badge from '@cloudscape-design/components/badge'
 import Button from '@cloudscape-design/components/button'
 import ContentLayout from '@cloudscape-design/components/content-layout'
 import Header from '@cloudscape-design/components/header'
+import Select from '@cloudscape-design/components/select'
 import SpaceBetween from '@cloudscape-design/components/space-between'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { type Column, DataTable } from '@/components/data-table'
 import { RouterButton, RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
 import { memberUrl, text } from '@/lib/format'
-import type { ReportMember } from '@/lib/types'
+import type { Badge as BadgeType, BadgeHolder, ReportMember } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 
 type Report = { name: string; description: string; action: ReactNode }
@@ -33,6 +35,11 @@ const reports: Report[] = [
     name: 'Members without a Liability Waiver',
     description: 'Active members who have no signed electronic liability waiver on file.',
     action: <RouterButton href="/admin/reports/missing-liability-waiver">View</RouterButton>,
+  },
+  {
+    name: 'Member Badges',
+    description: 'Who holds each badge, such as a VCarve Pro license or a Mentor badge.',
+    action: <RouterButton href="/admin/reports/badges">View</RouterButton>,
   },
 ]
 
@@ -131,5 +138,68 @@ export function MissingWaiverReportPage() {
         { id: 'discord', header: 'Discord', cell: (m) => text(m.discord_username) },
       ]}
     />
+  )
+}
+
+const ALL_BADGES = { label: 'All badges', value: '' }
+
+const badgeHolderColumns: Column<BadgeHolder>[] = [
+  { id: 'badge', header: 'Badge', cell: (h) => h.badge_name, sortingField: 'badge_name' },
+  {
+    id: 'name',
+    header: 'Full name',
+    cell: (h) => <RouterLink href={memberUrl(h.stripe_id)}>{text(h.full_name)}</RouterLink>,
+    sortingField: 'full_name',
+  },
+  { id: 'email', header: 'Email', cell: (h) => text(h.email), sortingField: 'email' },
+  {
+    id: 'status',
+    header: 'Member status',
+    cell: (h) => <Badge color={h.member_status === 'ACTIVE' ? 'green' : 'grey'}>{h.member_status}</Badge>,
+    sortingField: 'member_status',
+  },
+  { id: 'given_on', header: 'Given on', cell: (h) => text(h.awarded_on).slice(0, 10), sortingField: 'awarded_on' },
+  { id: 'given_by', header: 'Given by', cell: (h) => text(h.awarded_by) },
+]
+
+function BadgeHoldersTable({ badges, holders }: { badges: BadgeType[]; holders: BadgeHolder[] }) {
+  const [badge, setBadge] = useState(ALL_BADGES)
+  const shown = badge.value ? holders.filter((h) => String(h.badge_id) === badge.value) : holders
+  return (
+    <DataTable
+      items={shown}
+      columns={badgeHolderColumns}
+      title={`${shown.length} badge(s) held`}
+      trackBy={(h) => `${h.badge_id}:${h.stripe_id}`}
+      empty={badge.value ? `Nobody holds the ${badge.label} badge` : 'Nobody holds a badge yet'}
+      filterPlaceholder="Search members"
+      filterFields={['badge_name', 'full_name', 'email']}
+      filterControls={
+        <Select
+          selectedOption={badge}
+          options={[ALL_BADGES, ...badges.map((b) => ({ label: b.name, value: String(b.badge_id) }))]}
+          onChange={({ detail }) =>
+            setBadge({ label: detail.selectedOption.label ?? '', value: detail.selectedOption.value ?? '' })
+          }
+          ariaLabel="Filter by badge"
+        />
+      }
+      hideCounter
+    />
+  )
+}
+
+export function BadgeReportPage() {
+  const state = useApi<{ badges: BadgeType[]; holders: BadgeHolder[] }>('/api/reports/badges')
+  return (
+    <ContentLayout header={<Header variant="h1">Report</Header>}>
+      <SpaceBetween size="l">
+        <Alert type="info">
+          Members keep their badges when they're offboarded, so check the member status column for licenses held by
+          inactive members. To give or remove a badge, open the member and edit them.
+        </Alert>
+        <Loaded state={state}>{({ badges, holders }) => <BadgeHoldersTable badges={badges} holders={holders} />}</Loaded>
+      </SpaceBetween>
+    </ContentLayout>
   )
 }

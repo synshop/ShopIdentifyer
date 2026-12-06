@@ -83,6 +83,31 @@ export type Member = {
   stripe_email?: string | null
   door_access: boolean
   kiosk_username: string
+  badges: MemberBadge[]
+}
+
+export type Badge = {
+  badge_id: number
+  name: string
+  description: string | null
+}
+
+export type MemberBadge = {
+  badge_id: number
+  name: string
+  awarded_by: string | null
+  awarded_on: string | null
+}
+
+export type BadgeHolder = {
+  badge_id: number
+  badge_name: string
+  stripe_id: string
+  full_name: string | null
+  email: string | null
+  member_status: string
+  awarded_by: string | null
+  awarded_on: string | null
 }
 
 export type SwipeCounts = { swipes: number; days_visited: number }

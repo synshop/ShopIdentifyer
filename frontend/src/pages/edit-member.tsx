@@ -1,3 +1,5 @@
+import Box from '@cloudscape-design/components/box'
+import Checkbox from '@cloudscape-design/components/checkbox'
 import Container from '@cloudscape-design/components/container'
 import FileUpload from '@cloudscape-design/components/file-upload'
 import Form from '@cloudscape-design/components/form'
@@ -15,20 +17,31 @@ import { ExternalLink } from '@/components/links'
 import { Loaded, Mono, SaveError } from '@/components/page'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { text } from '@/lib/format'
-import type { Member } from '@/lib/types'
+import type { Badge, Member } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 import { pick, useFields } from '@/lib/use-fields'
 
 const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE']
 const VETTED_STATUSES = ['VETTED', 'NOT VETTED']
 
-function EditMemberForm({ member: m, apiPath }: { member: Member; apiPath: string }) {
+function EditMemberForm({ member: m, allBadges, apiPath }: { member: Member; allBadges: Badge[]; apiPath: string }) {
   const id = encodeURIComponent(m.stripe_id)
   const navigate = useNavigate()
   const notify = useNotify()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<SaveErrorInfo>()
   const [vettingDoc, setVettingDoc] = useState<File[]>([])
+  const [badgeIds, setBadgeIds] = useState(() => new Set(m.badges.map((b) => b.badge_id)))
+  const awarded = new Map(m.badges.map((b) => [b.badge_id, b]))
+
+  function toggleBadge(badgeId: number, checked: boolean) {
+    setBadgeIds((ids) => {
+      const next = new Set(ids)
+      if (checked) next.add(badgeId)
+      else next.delete(badgeId)
+      return next
+    })
+  }
   const { bind, toFormData } = useFields({
     // update_member() reads these from the form
     stripe_id: m.stripe_id,
@@ -48,6 +61,7 @@ function EditMemberForm({ member: m, apiPath }: { member: Member; apiPath: strin
     setError(undefined)
     const data = toFormData()
     if (vettingDoc.length > 0) data.append('vetting_doc', vettingDoc[0])
+    data.append('badge_ids', [...badgeIds].join(','))
     try {
       await apiPost(apiPath, data)
       notify('success', `${m.full_name ?? m.stripe_id} has been updated`)
@@ -135,6 +149,40 @@ function EditMemberForm({ member: m, apiPath }: { member: Member; apiPath: strin
             </SpaceBetween>
           </Container>
 
+          <Container
+            header={
+              <Header variant="h2" description="Licenses, Mentor badges and tool certifications.">
+                Badges
+              </Header>
+            }
+          >
+            {allBadges.length === 0 ? (
+              <Box color="text-status-inactive">No badge types have been set up.</Box>
+            ) : (
+              <SpaceBetween size="s">
+                {allBadges.map((b) => {
+                  const held = awarded.get(b.badge_id)
+                  const description = [
+                    text(b.description),
+                    held && `Given ${text(held.awarded_on).slice(0, 10)}${held.awarded_by ? ` by ${held.awarded_by}` : ''}`,
+                  ]
+                    .filter(Boolean)
+                    .join('. ')
+                  return (
+                    <Checkbox
+                      key={b.badge_id}
+                      checked={badgeIds.has(b.badge_id)}
+                      onChange={({ detail }) => toggleBadge(b.badge_id, detail.checked)}
+                      description={description}
+                    >
+                      {b.name}
+                    </Checkbox>
+                  )
+                })}
+              </SpaceBetween>
+            )}
+          </Container>
+
           <Container header={<Header variant="h2">Contact and locker</Header>}>
             <SpaceBetween size="l">
               <TextField label="Locker #" field={bind('locker_num')} />
@@ -153,16 +201,16 @@ function EditMemberForm({ member: m, apiPath }: { member: Member; apiPath: strin
 export function EditMemberPage() {
   const { stripeId = '' } = useParams()
   const apiPath = `/api/members/${encodeURIComponent(stripeId)}`
-  const state = useApi<{ member: Member; readonly: boolean }>(apiPath)
+  const state = useApi<{ member: Member; readonly: boolean; all_badges: Badge[] }>(apiPath)
 
   return (
     <Loaded state={state}>
-      {({ member, readonly }) =>
+      {({ member, readonly, all_badges }) =>
         // Members without a subscription can't be edited; show their record instead
         readonly ? (
           <Navigate to={`/member/${encodeURIComponent(stripeId)}`} replace />
         ) : (
-          <EditMemberForm member={member} apiPath={apiPath} />
+          <EditMemberForm member={member} allBadges={all_badges} apiPath={apiPath} />
         )
       }
     </Loaded>

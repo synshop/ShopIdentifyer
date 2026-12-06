@@ -1240,7 +1240,8 @@ def get_member(stripe_id=None):
     member["stripe_subscription_id"] = subscription_id
     member["door_access"] = member_has_authorized_rfid(stripe_id)
     member["kiosk_username"] = get_member_discord_nickname(member["discord_username"])
-    
+    member["badges"] = get_member_badges(stripe_id)
+
     return member
 
 
@@ -1543,6 +1544,67 @@ def get_admin_view():
 
 
 # Full names of the active, vetted members, for the Vetted Member List report
+# Every badge type, in display order
+def get_badges():
+    cur = get_db().cursor(MySQLdb.cursors.DictCursor)
+    cur.execute("select badge_id, name, description from badges order by sort_order, name")
+    return cur.fetchall()
+
+
+# The badges a member holds, in display order
+def get_member_badges(stripe_id=None):
+    cur = get_db().cursor(MySQLdb.cursors.DictCursor)
+    cur.execute("""
+        SELECT b.badge_id, b.name, mb.awarded_by, mb.awarded_on
+        FROM member_badges mb
+        JOIN badges b ON b.badge_id = mb.badge_id
+        WHERE mb.stripe_id = %s
+        ORDER BY b.sort_order, b.name
+    """, (stripe_id,))
+    return cur.fetchall()
+
+
+# Make a member hold exactly these badges. Badges they keep retain their original
+# awarded_on/awarded_by. Returns the names of the badges added and removed.
+def set_member_badges(stripe_id=None, badge_ids=(), awarded_by=None):
+    names = {b['badge_id']: b['name'] for b in get_badges()}
+    held = {b['badge_id'] for b in get_member_badges(stripe_id)}
+    wanted = set(badge_ids)
+    added, removed = wanted - held, held - wanted
+
+    db = get_db()
+    cur = db.cursor()
+    for badge_id in removed:
+        cur.execute("delete from member_badges where stripe_id = %s and badge_id = %s", (stripe_id, badge_id))
+    for badge_id in added:
+        cur.execute("insert into member_badges (stripe_id, badge_id, awarded_by) values (%s, %s, %s)",
+                    (stripe_id, badge_id, awarded_by))
+    db.commit()
+    return sorted(names[b] for b in added), sorted(names[b] for b in removed)
+
+
+# Everyone holding each badge, for the badge report
+def get_badge_holders():
+    cur = get_db().cursor(MySQLdb.cursors.DictCursor)
+    cur.execute("""
+        SELECT
+            b.badge_id,
+            b.name AS badge_name,
+            m.stripe_id,
+            COALESCE(NULLIF(s.full_name, ''), m.full_name) AS full_name,
+            COALESCE(NULLIF(s.email, ''), m.email) AS email,
+            m.member_status,
+            mb.awarded_by,
+            mb.awarded_on
+        FROM member_badges mb
+        JOIN badges b ON b.badge_id = mb.badge_id
+        JOIN members m ON m.stripe_id = mb.stripe_id
+        LEFT JOIN stripe_cache s ON s.stripe_id = m.stripe_id
+        ORDER BY b.sort_order, full_name
+    """)
+    return cur.fetchall()
+
+
 def get_vetted_member_names():
     db = get_db()
     cur = db.cursor()
@@ -1762,6 +1824,7 @@ SPA_ADMIN_PAGES = (
     '/admin/reports',
     '/admin/reports/missing-vetted-membership-form',
     '/admin/reports/missing-liability-waiver',
+    '/admin/reports/badges',
     '/member/new/<stripe_id>',
     '/member/<stripe_id>',
     '/member/<stripe_id>/edit',
@@ -1956,7 +2019,8 @@ def api_member(stripe_id):
     except IndexError:
         return api_error("No member %s in the system." % (stripe_id,), 404)
     swipes = get_member_swipe_history(stripe_id) if member['rfid_tokens'] else None
-    return jsonify({"member": member, "swipes": swipes, "readonly": member_is_read_only(stripe_id)})
+    return jsonify({"member": member, "swipes": swipes, "readonly": member_is_read_only(stripe_id),
+                    "all_badges": get_badges()})
 
 
 # Edit member details (multipart form, since it can carry the vetting document)
@@ -1977,7 +2041,23 @@ def api_edit_member(stripe_id):
     if pdf is not None and not pdf.startswith(b'%PDF-'):
         return api_error("The vetting document must be a PDF.", 400)
 
+    # Comma-separated badge IDs; a form without the field leaves the member's badges as they are
+    badge_ids = None
+    if 'badge_ids' in request.form:
+        known = {b['badge_id'] for b in get_badges()}
+        try:
+            badge_ids = {int(b) for b in request.form['badge_ids'].split(',') if b.strip()}
+        except ValueError:
+            return api_error("Badge IDs must be numbers.", 400)
+        if not badge_ids <= known:
+            return api_error("Unknown badge ID(s): %s" % (sorted(badge_ids - known),), 400)
+
     update_member(request)
+    if badge_ids is not None:
+        added, removed = set_member_badges(stripe_id, badge_ids, session['email'])
+        if added or removed:
+            app.logger.info("User %s changed badges for member %s, added: %s, removed: %s" % (
+                session['email'], stripe_id, added, removed))
     if pdf is not None:
         update_member_vetting_doc(stripe_id, pdf)
         app.logger.info("User %s attached a vetting document to member %s" % (session['email'], stripe_id))
@@ -2073,6 +2153,12 @@ def api_report_missing_vetted_membership_form():
 @api_login_required
 def api_report_missing_liability_waiver():
     return jsonify(get_active_members_without_waiver())
+
+
+@app.route('/api/reports/badges', methods=['GET'])
+@api_login_required
+def api_report_badges():
+    return jsonify({"badges": get_badges(), "holders": get_badge_holders()})
 
 
 @app.route('/api/reactivate', methods=['GET'])
