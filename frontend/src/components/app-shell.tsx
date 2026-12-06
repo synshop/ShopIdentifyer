@@ -2,11 +2,13 @@ import AppLayout from '@cloudscape-design/components/app-layout'
 import BreadcrumbGroup, { type BreadcrumbGroupProps } from '@cloudscape-design/components/breadcrumb-group'
 import SideNavigation, { type SideNavigationProps } from '@cloudscape-design/components/side-navigation'
 import TopNavigation from '@cloudscape-design/components/top-navigation'
+import { Mode } from '@cloudscape-design/global-styles'
 import { useState } from 'react'
 import { matchPath, Outlet, useLocation } from 'react-router'
 
 import { Flashes } from '@/components/flash'
 import { useFollow } from '@/lib/router'
+import { getMode, setMode } from '@/lib/theme'
 
 const navItems: SideNavigationProps.Item[] = [
   { type: 'link', text: 'Dashboard', href: '/admin' },
@@ -80,6 +82,12 @@ export function AppShell() {
   const isLanding = pathname === '/'
   // The side nav starts closed on every page load; the menu button opens it
   const [navOpen, setNavOpen] = useState(false)
+  const [mode, setModeState] = useState(getMode)
+  const toggleMode = () => {
+    const next = mode === Mode.Dark ? Mode.Light : Mode.Dark
+    setMode(next)
+    setModeState(next)
+  }
 
   return (
     <>
@@ -92,6 +100,12 @@ export function AppShell() {
             onFollow,
           }}
           utilities={[
+            {
+              type: 'button',
+              text: mode === Mode.Dark ? 'Light mode' : 'Dark mode',
+              ariaLabel: mode === Mode.Dark ? 'Switch to light mode' : 'Switch to dark mode',
+              onClick: toggleMode,
+            },
             isLanding
               ? { type: 'button', text: 'Log in', href: '/login', iconName: 'user-profile' }
               : { type: 'button', text: 'Log out', href: '/logout', iconName: 'unlocked' },
