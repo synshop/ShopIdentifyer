@@ -546,6 +546,57 @@ def get_member_discord_id(discord_username=None):
     else:
         return "000000000000000000"
 
+# Discord's entity_type for an event held somewhere other than a voice or stage channel
+DISCORD_EVENT_EXTERNAL = 3
+DISCORD_EVENT_STATUS = {1: 'SCHEDULED', 2: 'ACTIVE', 3: 'COMPLETED', 4: 'CANCELED'}
+DISCORD_EVENTS_CACHE_SECONDS = 300
+_discord_events_cache = {'fetched_at': 0, 'events': []}
+
+
+# The guild's scheduled events (Discord only returns upcoming and in-progress ones),
+# soonest first. /api/public_stats is public, so only public event details are kept,
+# and the list is cached so page views don't each call Discord.
+def get_discord_scheduled_events():
+    if time.time() - _discord_events_cache['fetched_at'] < DISCORD_EVENTS_CACHE_SECONDS:
+        return _discord_events_cache['events']
+
+    GUILD_ID = app.config['DISCORD_GUILD_ID']
+    TOKEN = app.config['DISCORD_BOT_TOKEN']
+    url = f'https://discord.com/api/v10/guilds/{GUILD_ID}/scheduled-events?with_user_count=true'
+
+    try:
+        result = requests.get(url, headers={'Authorization': f'Bot {TOKEN}'}, timeout=10)
+        result.raise_for_status()
+        raw_events = result.json()
+    except (requests.RequestException, ValueError) as e:
+        app.logger.warning("[DISCORD] - could not fetch scheduled events: %s" % e)
+        # Serve the last good list rather than nothing; retry on the next request
+        return _discord_events_cache['events']
+
+    events = []
+    for e in raw_events:
+        if e.get('entity_type') == DISCORD_EVENT_EXTERNAL:
+            location = (e.get('entity_metadata') or {}).get('location')
+        else:
+            location = 'Discord'
+        events.append({
+            'id': e['id'],
+            'name': e.get('name'),
+            'description': e.get('description'),
+            'start_time': e.get('scheduled_start_time'),
+            'end_time': e.get('scheduled_end_time'),
+            'status': DISCORD_EVENT_STATUS.get(e.get('status'), 'UNKNOWN'),
+            'location': location,
+            'interested_count': e.get('user_count', 0),
+            'url': f'https://discord.com/events/{GUILD_ID}/{e["id"]}',
+        })
+    events.sort(key=lambda ev: ev['start_time'] or '')
+
+    _discord_events_cache['events'] = events
+    _discord_events_cache['fetched_at'] = time.time()
+    return events
+
+
 # Remove a discord role from a member
 def unassign_discord_role(role_id=None, discord_id=None):
     GUILD_ID = app.config['DISCORD_GUILD_ID']
@@ -1776,7 +1827,7 @@ def api_session():
 # API for public stats, JSON
 @app.route('/api/public_stats')
 def api_public_stats():
-    return jsonify(stats_counts())
+    return jsonify({**stats_counts(), 'discord_events': get_discord_scheduled_events()})
 
 
 # Door Access Event Webhook
