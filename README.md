@@ -54,7 +54,9 @@ Some of the features included are:
        DISCORD_ROLE_VETTED_MEMBER = 'foo'
 
        ENCRYPTED_SESSION_KEY = 'aSy9t6N2sxEDN+WzPyXKVA=='
-       ENCRYPTED_ADMIN_PASSPHRASE = "aSy9t6N2sxEDN+WzPyXKVA=="
+       ENCRYPTED_AUTH0_CLIENT_SECRET = 'aSy9t6N2sxEDN+WzPyXKVA=='
+       AUTH0_CLIENT_ID = 'your-auth0-client-id'
+       AUTH0_DOMAIN = 'your-tenant.us.auth0.com'
 
        SMTP_SERVER = 'foo.com'
        SMTP_PORT = 587
@@ -62,7 +64,7 @@ Some of the features included are:
        DATABASE_USER = 'synshop'
        DATABASE_HOST = 'localhost'
        DATABASE_PORT = 3306
-       DATABASE_SCHEMA = "shopidentifyer"
+       DATABASE_SCHEMA = "shopid"
 
        LOG_FILE = "/tmp/gunicorn.log"
 
@@ -108,30 +110,18 @@ You can access the server at http://localhost:8000 and it should look like this:
 
 ### Adding admin users
 
-In order to log into the system as an admin you need to have entries in the `members`, `stripe_cache`, `rfid_tokens` and the `admin_users` table for your user.  Here's how to set up your first user:
+Admin login uses [Auth0](https://auth0.com) to sign people in and the `admins` table in MySQL to decide who is an admin. There are no passwords stored in ShopIdentifyer.
 
-1. Create a bcrypt hash of your password.  This is the hash for `changeme` using the `htpasswd` util we installed during setup (the `USER` input is discarded):
+1. In Auth0, create a "Regular Web Application" and put its client ID, domain and (encrypted) client secret in `config.py` as `AUTH0_CLIENT_ID`, `AUTH0_DOMAIN` and `ENCRYPTED_AUTH0_CLIENT_SECRET`. Add `https://localhost:8000/callback` (and your production URL's `/callback`) to the application's Allowed Callback URLs.
 
-       htpasswd -nbBC 10 USER changeme |cut -f2 -d:
-       $2y$12$anHyBEtJbDrpSg1sEtgGa.vya.v2aqTu8V.eu624MGn5Umy2v9qse
-
-2. We can create the four records needed then with this sql:
+2. Add the email address of each admin to the `admins` table:
    ```sql
-   insert into shopidentifyer.admin_users values ('test_stripe_id','$2y$12$anHyBEtJbDrpSg1sEtgGa.vya.v2aqTu8V.eu624MGn5Umy2v9qse');
-   insert into shopidentifyer.members values ('test_stripe_id', 'test_drupal_id', 'N/A', 
-       'ACTIVE', 'VETTED', 'the first user', 'first_admin', NULL, NULL, NULL, NULL, NULL, 
-       NULL, NULL, NULL, NULL, NULL, NOW(), NOW()  );
-   insert into shopidentifyer.stripe_cache values ( 'test_stripe_id',NOW(),'test_admin@example.com',NULL,NULL,NULL,NULL,NULL,NOW());
-   insert into shopidentifyer.rfid_tokens values ( NULL,'test_stripe_id','test-hex','ASSIGNED',NOW(),NOW(),'test','ACTIVE');
+   insert into shopid.admins (email) values ('test_admin@example.com');
    ```
-   
-3. Set this user to have a secure password by logging in with username `first_admin` and password `changeme` at http://localhost:8000 and then going to http://localhost:8000/admin/changepassword/test_stripe_id . You should see a change password screen: 
 
-   ![](docs/change.password.png)
+3. Go to http://localhost:8000/login and sign in with Auth0. If the email address on your Auth0 account matches a row in `admins`, you're logged in as an admin and sent to `/admin`. Otherwise you're sent back to the home page, not logged in.
 
-4. After securing your password, you should now see a list of exactly one user in the system:
-
-   ![](docs/list-of-users.png)
+To remove an admin, delete their row from `admins`.
 
 ### Encrypted values
 
