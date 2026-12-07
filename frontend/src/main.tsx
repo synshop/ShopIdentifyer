@@ -1,4 +1,5 @@
 import '@cloudscape-design/global-styles/index.css'
+import '@/app.css'
 
 import { applyMode } from '@cloudscape-design/global-styles'
 

@@ -1,0 +1,5 @@
+/* Cloudscape sizes icons in a fixed 16px box. The dark mode switch in the top
+   navigation is drawn wider, so widen its box to match (see app-shell.tsx). */
+span:has(> svg.mode-switch) {
+  width: 28px !important;
+}
