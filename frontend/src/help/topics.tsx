@@ -5,7 +5,7 @@ import { TopicLink } from '@/help/topic-link'
 
 // Online help. Each topic is shown in the help panel (the "Info" links and the
 // panel on the right of every admin page) and, in `chapters` order, on the
-// User guide page (/admin/help). Write topic bodies with plain h3/p/ul/dl/code
+// User guide page (/help), which anyone can read without logging in. Write topic bodies with plain h3/p/ul/dl/code
 // elements: the help panel and the guide page both style those.
 
 export type TopicId =
@@ -66,7 +66,8 @@ export const topics: Record<TopicId, Topic> = {
             Most tables have a <strong>search box</strong>, sortable columns and pages.
           </li>
           <li>
-            The sun/moon button switches between light and dark mode. Your choice is remembered in this browser.
+            The <strong>Dark mode</strong> switch in the top bar turns dark mode on and off. Your choice is remembered
+            in this browser.
           </li>
           <li>
             <strong>Info</strong> links next to headings open help for that page or field in this panel. The panel
@@ -611,11 +612,12 @@ export const topics: Record<TopicId, Topic> = {
     body: (
       <>
         <p>
-          The <RouterLink href="/admin/help">User guide</RouterLink> puts every help topic on one page, so you can read it
+          The <RouterLink href="/help">User guide</RouterLink> puts every help topic on one page, so you can read it
           start to finish or search it with your browser's Find.
         </p>
         <p>
-          It's also in the side navigation, under <strong>Help</strong>.
+          Anyone can read it, without logging in. It's linked from the home page, from <strong>User guide</strong> in
+          the top bar and, once you're logged in, from the side navigation.
         </p>
       </>
     ),
@@ -661,7 +663,8 @@ export const pageTopics: { path: string; topic: TopicId }[] = [
   { path: '/admin/eventlog', topic: 'event-log' },
   { path: '/admin/reports/badges', topic: 'badges' },
   { path: '/admin/reports/*', topic: 'reports' },
-  { path: '/admin/help', topic: 'user-guide' },
+  { path: '/', topic: 'getting-started' },
+  { path: '/help', topic: 'user-guide' },
   { path: '/member/new/:stripeId', topic: 'new-member' },
   { path: '/member/:stripeId', topic: 'member' },
   { path: '/member/:stripeId/edit', topic: 'edit-member' },

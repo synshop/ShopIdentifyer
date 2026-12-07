@@ -16,7 +16,7 @@ const sectionStyle = { scrollMarginTop: 72 }
 export function HelpPage() {
   const { hash } = useLocation()
 
-  // Jump to the topic in the URL, e.g. /admin/help#bulk-add-tokens from the help panel
+  // Jump to the topic in the URL, e.g. /help#bulk-add-tokens from the help panel
   useEffect(() => {
     if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView()
   }, [hash])

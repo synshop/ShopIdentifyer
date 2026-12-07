@@ -1,7 +1,7 @@
 import AppLayout from '@cloudscape-design/components/app-layout'
 import BreadcrumbGroup, { type BreadcrumbGroupProps } from '@cloudscape-design/components/breadcrumb-group'
 import SideNavigation, { type SideNavigationProps } from '@cloudscape-design/components/side-navigation'
-import TopNavigation from '@cloudscape-design/components/top-navigation'
+import TopNavigation, { type TopNavigationProps } from '@cloudscape-design/components/top-navigation'
 import { Mode } from '@cloudscape-design/global-styles'
 import { useMemo, useState } from 'react'
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router'
@@ -11,6 +11,7 @@ import { HelpContext } from '@/help/help-context'
 import { TopicHelpPanel } from '@/help/help-panel'
 import { pageTopics, type TopicId } from '@/help/topics'
 import { useFollow } from '@/lib/router'
+import { useApi } from '@/lib/use-api'
 import { getMode, setMode } from '@/lib/theme'
 
 const navItems: SideNavigationProps.Item[] = [
@@ -35,7 +36,7 @@ const navItems: SideNavigationProps.Item[] = [
   },
   { type: 'link', text: 'Reports', href: '/admin/reports' },
   { type: 'divider' },
-  { type: 'link', text: 'Help', href: '/admin/help' },
+  { type: 'link', text: 'User guide', href: '/help' },
 ]
 
 // Breadcrumb trail for each page, by route pattern. Each entry names its parent.
@@ -54,7 +55,7 @@ const pages: { path: string; text: string; parent?: string }[] = [
   { path: '/admin/reports/missing-vetted-membership-form', text: 'Missing vetted membership form', parent: '/admin/reports' },
   { path: '/admin/reports/missing-liability-waiver', text: 'Missing liability waiver', parent: '/admin/reports' },
   { path: '/admin/reports/badges', text: 'Member badges', parent: '/admin/reports' },
-  { path: '/admin/help', text: 'User guide', parent: '/admin' },
+  { path: '/help', text: 'User guide', parent: '/admin' },
   { path: '/member/new/:stripeId', text: 'Onboard member', parent: '/admin/onboard' },
   { path: '/member/:stripeId', text: 'Member', parent: '/admin' },
   { path: '/member/:stripeId/edit', text: 'Edit', parent: '/member/:stripeId' },
@@ -91,8 +92,10 @@ export function AppShell() {
   const { pathname } = useLocation()
   const onFollow = useFollow()
   const navigate = useNavigate()
-  // The landing page ("/") is the only one visitors see logged out
-  const isLanding = pathname === '/'
+  // Flask shows admin pages only to logged-in admins and "/" only to logged-out
+  // visitors. The User guide (/help) is open to both, so ask the server which.
+  const session = useApi<{ logged_in: boolean }>('/api/session')
+  const loggedIn = pathname === '/' ? false : pathname === '/help' ? session.data?.logged_in === true : true
   // The side nav starts closed on every page load; the menu button opens it
   const [navOpen, setNavOpen] = useState(false)
   const [mode, setModeState] = useState(getMode)
@@ -129,37 +132,34 @@ export function AppShell() {
     </svg>
   )
 
+  const utilities: TopNavigationProps.Utility[] = [
+    // The landing page links to the guide from its Help section instead
+    ...(pathname === '/' ? [] : [{ type: 'button' as const, text: 'User guide', href: '/help', onFollow }]),
+    // Logged-out visitors don't get the toggle, but a saved mode still applies
+    // to their pages (main.tsx applies it before rendering)
+    ...(loggedIn
+      ? [
+          { type: 'button' as const, text: 'Dark mode', iconSvg: modeSwitch, ariaLabel: modeLabel, onClick: toggleMode },
+          { type: 'button' as const, text: 'Log out', href: '/logout', iconName: 'unlocked' as const },
+        ]
+      : [{ type: 'button' as const, text: 'Log in', href: '/login', iconName: 'user-profile' as const }]),
+  ]
+
   return (
     <HelpContext.Provider value={help}>
       <div id="top-nav" style={{ position: 'sticky', top: 0, zIndex: 1002 }}>
         <TopNavigation
           identity={{
-            href: isLanding ? '/' : '/admin',
+            href: loggedIn ? '/admin' : '/',
             title: 'SYN Shop Identity Management',
             logo: { src: '/static/images/syn_shop_badge_logo.png', alt: 'SYN Shop logo' },
             onFollow,
           }}
-          utilities={
-            // Logged-out visitors don't get the toggle, but a saved mode still
-            // applies to the landing page (main.tsx applies it before rendering)
-            isLanding
-              ? [{ type: 'button', text: 'Log in', href: '/login', iconName: 'user-profile' }]
-              : [
-                  {
-                    type: 'button',
-                    text: 'Dark mode',
-                    iconSvg: modeSwitch,
-                    ariaLabel: modeLabel,
-                    onClick: toggleMode,
-                  },
-                  { type: 'button', text: 'Log out', href: '/logout', iconName: 'unlocked' },
-                ]
-          }
+          utilities={utilities}
         />
       </div>
       <AppLayout
         headerSelector="#top-nav"
-        toolsHide={isLanding}
         toolsOpen={helpOpen}
         onToolsChange={({ detail }) => setHelpOpen(detail.open)}
         tools={
@@ -169,12 +169,12 @@ export function AppShell() {
             onOpenGuide={(topic) => {
               // The guide shows the same text, so the panel would only repeat it
               setHelpOpen(false)
-              navigate(`/admin/help#${topic}`)
+              navigate(`/help#${topic}`)
             }}
           />
         }
         ariaLabels={{ tools: 'Help', toolsToggle: 'Open help', toolsClose: 'Close help' }}
-        navigationHide={isLanding}
+        navigationHide={!loggedIn}
         navigationOpen={navOpen}
         onNavigationChange={({ detail }) => setNavOpen(detail.open)}
         navigation={
@@ -186,7 +186,7 @@ export function AppShell() {
           />
         }
         breadcrumbs={
-          isLanding ? undefined : (
+          !loggedIn ? undefined : (
             <BreadcrumbGroup items={breadcrumbs(pathname)} onFollow={onFollow} ariaLabel="Breadcrumbs" />
           )
         }

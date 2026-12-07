@@ -19,12 +19,14 @@ import { ReactivatePage } from '@/pages/reactivate'
 import { BadgeReportPage, MissingVettedFormReportPage, MissingWaiverReportPage, ReportsPage } from '@/pages/reports'
 import { ShowMemberPage } from '@/pages/show-member'
 
-// URLs match the old Jinja pages. Flask must list each one in SPA_ADMIN_PAGES too.
+// URLs match the old Jinja pages. Flask must list each one in SPA_ADMIN_PAGES too
+// (or, for public pages like /help, give it a route of its own).
 export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<LandingPage />} />
+        <Route path="help" element={<HelpPage />} />
         <Route path="admin">
           <Route index element={<AdminPage />} />
           <Route path="onboard" element={<OnboardPage />} />
@@ -40,7 +42,6 @@ export default function App() {
           <Route path="reports/missing-vetted-membership-form" element={<MissingVettedFormReportPage />} />
           <Route path="reports/missing-liability-waiver" element={<MissingWaiverReportPage />} />
           <Route path="reports/badges" element={<BadgeReportPage />} />
-          <Route path="help" element={<HelpPage />} />
         </Route>
         <Route path="member/new/:stripeId" element={<NewMemberPage />} />
         <Route path="member/:stripeId" element={<ShowMemberPage />} />

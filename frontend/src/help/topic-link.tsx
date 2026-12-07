@@ -10,7 +10,7 @@ export function TopicLink({ topic, children }: { topic: TopicId; children: React
   if (follow) {
     return (
       <Link
-        href={`/admin/help#${topic}`}
+        href={`/help#${topic}`}
         onFollow={(e) => {
           e.preventDefault()
           follow(topic)

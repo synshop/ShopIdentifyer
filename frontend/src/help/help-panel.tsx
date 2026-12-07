@@ -27,7 +27,7 @@ export function TopicHelpPanel({
             {related.map((id) => (
               <li key={id}>
                 <Link
-                  href={`/admin/help#${id}`}
+                  href={`/help#${id}`}
                   onFollow={(e) => {
                     e.preventDefault()
                     onTopic(id)
@@ -40,7 +40,7 @@ export function TopicHelpPanel({
             {topic !== 'user-guide' && (
               <li>
                 <Link
-                  href={`/admin/help#${topic}`}
+                  href={`/help#${topic}`}
                   onFollow={(e) => {
                     e.preventDefault()
                     onOpenGuide(topic)

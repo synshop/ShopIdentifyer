@@ -1827,7 +1827,6 @@ SPA_ADMIN_PAGES = (
     '/admin/reports/missing-vetted-membership-form',
     '/admin/reports/missing-liability-waiver',
     '/admin/reports/badges',
-    '/admin/help',
     '/member/new/<stripe_id>',
     '/member/<stripe_id>',
     '/member/<stripe_id>/edit',
@@ -1842,6 +1841,18 @@ def show_spa_admin_page(**kwargs):
 
 for rule in SPA_ADMIN_PAGES:
     app.add_url_rule(rule, endpoint='spa:' + rule, view_func=show_spa_admin_page, methods=['GET'])
+
+
+# The User guide is public, so people can read it before they log in
+@app.route('/help')
+def show_help():
+    return serve_spa()
+
+
+# Where the User guide used to be
+@app.route('/admin/help')
+def redirect_admin_help():
+    return redirect('/help', code=301)
 
 
 # Landing Page
