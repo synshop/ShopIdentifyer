@@ -10,6 +10,7 @@ import { type ReactNode, useState } from 'react'
 import { type Column, DataTable } from '@/components/data-table'
 import { RouterButton, RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { memberUrl, text } from '@/lib/format'
 import type { Badge as BadgeType, BadgeHolder, ReportMember } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -29,7 +30,7 @@ function ReportHeader({ name }: { name: string }) {
   return (
     <>
       <title>{`SYN Shop Admin Interface - ${name}`}</title>
-      <Header variant="h1">{name}</Header>
+      <Header variant="h1" info={<InfoLink />}>{name}</Header>
     </>
   )
 }
@@ -71,7 +72,7 @@ export function ReportsPage() {
   return (
     <ContentLayout
       header={
-        <Header variant="h1" description="Reports are generated from the current data each time you run one.">
+        <Header variant="h1" info={<InfoLink />} description="Reports are generated from the current data each time you run one.">
           System reports
         </Header>
       }

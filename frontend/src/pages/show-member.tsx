@@ -13,6 +13,7 @@ import { useParams } from 'react-router'
 import { type Column, DataTable } from '@/components/data-table'
 import { ExternalLink, RouterButton } from '@/components/links'
 import { Loaded, Mono } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { text, upper } from '@/lib/format'
 import type { Member, SwipeHistory } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -45,7 +46,7 @@ export function ShowMemberPage() {
         <ContentLayout
           header={
             <Header
-              variant="h1"
+              variant="h1" info={<InfoLink />}
               description={text(m.email)}
               actions={
                 !readonly && (

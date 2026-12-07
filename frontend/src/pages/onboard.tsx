@@ -8,6 +8,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import { type Column, DataTable } from '@/components/data-table'
 import { RouterLink } from '@/components/links'
 import { CacheRebuilt, Loaded, Mono } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { upper } from '@/lib/format'
 import type { OnboardEntry, Stats } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -47,7 +48,7 @@ export function OnboardPage() {
   const state = useApi<OnboardData>('/api/onboard')
 
   return (
-    <ContentLayout header={<Header variant="h1">Onboard new members</Header>}>
+    <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Onboard new members</Header>}>
       <SpaceBetween size="l">
         <Alert type="info">
           New members are pulled in from our payment processor every 30 minutes. If you can't find the person you're

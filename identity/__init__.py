@@ -1129,15 +1129,17 @@ def insert_new_member(stripe_id=None, r=None):
         r.form.get('emergency_contact_name'),
         r.form.get('emergency_contact_mobile'),
         r.form.get('is_vetted', 'NOT VETTED'),
-        r.form.get('locker_num')
+        r.form.get('locker_num'),
+        # Blank falls back to the column default
+        r.form.get('led_color') or '#000000,#000000'
     )
 
     db = connect_db()
     cur = db.cursor()
     cur.execute(
         'insert into members (stripe_id, member_status, full_name, discord_username, mobile,'
-        'emergency_contact_name, emergency_contact_mobile, is_vetted, locker_num, email)'
-        'values (%s,%s,%s,%s,%s,%s,%s,%s,%s,(select email from stripe_cache where stripe_id = %s))',
+        'emergency_contact_name, emergency_contact_mobile, is_vetted, locker_num, led_color, email)'
+        'values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,(select email from stripe_cache where stripe_id = %s))',
         insert_data + (stripe_id,))
     copy_waiver_from_stripe_cache(cur, stripe_id)
     db.commit()
@@ -1825,6 +1827,7 @@ SPA_ADMIN_PAGES = (
     '/admin/reports/missing-vetted-membership-form',
     '/admin/reports/missing-liability-waiver',
     '/admin/reports/badges',
+    '/admin/help',
     '/member/new/<stripe_id>',
     '/member/<stripe_id>',
     '/member/<stripe_id>/edit',

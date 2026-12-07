@@ -9,6 +9,7 @@ import { DoorAccessNewTokenPage } from '@/pages/door-access-new-token'
 import { DoorAccessTokenPage } from '@/pages/door-access-token'
 import { EditMemberPage } from '@/pages/edit-member'
 import { EventLogPage } from '@/pages/event-log'
+import { HelpPage } from '@/pages/help'
 import { LandingPage } from '@/pages/landing'
 import { NewMemberPage } from '@/pages/new-member'
 import { NotFoundPage } from '@/pages/not-found'
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="reports/missing-vetted-membership-form" element={<MissingVettedFormReportPage />} />
           <Route path="reports/missing-liability-waiver" element={<MissingWaiverReportPage />} />
           <Route path="reports/badges" element={<BadgeReportPage />} />
+          <Route path="help" element={<HelpPage />} />
         </Route>
         <Route path="member/new/:stripeId" element={<NewMemberPage />} />
         <Route path="member/:stripeId" element={<ShowMemberPage />} />

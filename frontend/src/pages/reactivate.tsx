@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between'
 import { type Column, DataTable } from '@/components/data-table'
 import { ExternalLink, RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { memberUrl, stripeCustomerUrl, text, upper } from '@/lib/format'
 import type { InactiveMember } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -49,7 +50,7 @@ export function ReactivatePage() {
   const state = useApi<InactiveMember[]>('/api/reactivate')
 
   return (
-    <ContentLayout header={<Header variant="h1">Reactivate members</Header>}>
+    <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Reactivate members</Header>}>
       <SpaceBetween size="l">
         <Alert type="info">
           To reactivate a member, click their name and change their Member status to Active (and update any other

@@ -7,6 +7,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import { type Column, DataTable } from '@/components/data-table'
 import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
 import { Loaded, Mono } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { hexToInt, stripeCustomerUrl, text } from '@/lib/format'
 import type { AssignedToken, UnassignedToken } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -82,7 +83,7 @@ export function DoorAccessPage() {
     <ContentLayout
       header={
         <Header
-          variant="h1"
+          variant="h1" info={<InfoLink />}
           description="RFID tokens in this system. Changes here don't reach the door controller, so add or remove cards there by hand as well."
         >
           RFID token management

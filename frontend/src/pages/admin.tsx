@@ -11,6 +11,7 @@ import { type Column, DataTable } from '@/components/data-table'
 import { EventTable } from '@/components/event-table'
 import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { memberUrl, stripeCustomerUrl, upper } from '@/lib/format'
 import type { AdminMember, EventLogEntry, Stats } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -95,7 +96,7 @@ export function AdminPage() {
   const state = useApi<AdminData>('/api/admin')
 
   return (
-    <ContentLayout header={<Header variant="h1">Dashboard</Header>}>
+    <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Dashboard</Header>}>
       <Loaded state={state}>
         {({ members, events, stats }) => (
           <SpaceBetween size="l">

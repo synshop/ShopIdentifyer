@@ -12,6 +12,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { FormActions, SelectField, TextField } from '@/components/fields'
 import { useNotify } from '@/lib/flash'
 import { Loaded, Mono, SaveError } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { text } from '@/lib/format'
 import type { RfidToken } from '@/lib/types'
@@ -61,7 +62,7 @@ function TokenForm({ token: t, apiPath }: { token: RfidToken; apiPath: string })
       <Form
         header={
           <Header
-            variant="h1"
+            variant="h1" info={<InfoLink />}
             description="Transfer token detaches the token from its member and returns it to the pool of tokens available for reassignment."
           >
             Manage RFID token {t.rfid_token_hex}
@@ -90,8 +91,18 @@ function TokenForm({ token: t, apiPath }: { token: RfidToken; apiPath: string })
           </Container>
           <Container header={<Header variant="h2">Status</Header>}>
             <SpaceBetween size="l">
-              <SelectField label="EB status" field={bind('eb_status')} options={EB_STATUSES} />
-              <SelectField label="Token status" field={bind('system_status')} options={TOKEN_STATUSES} />
+              <SelectField
+                label="EB status"
+                info={<InfoLink topic="token-terms" ariaLabel="Help: EB status" />}
+                field={bind('eb_status')}
+                options={EB_STATUSES}
+              />
+              <SelectField
+                label="Token status"
+                info={<InfoLink topic="token-terms" ariaLabel="Help: token status" />}
+                field={bind('system_status')}
+                options={TOKEN_STATUSES}
+              />
               <TextField label="Token comment" field={bind('rfid_token_comment')} />
             </SpaceBetween>
           </Container>

@@ -15,6 +15,7 @@ import { FormActions, SelectField, TextField } from '@/components/fields'
 import { useNotify } from '@/lib/flash'
 import { ExternalLink } from '@/components/links'
 import { Loaded, Mono, SaveError } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { text } from '@/lib/format'
 import type { Badge, Member } from '@/lib/types'
@@ -76,7 +77,7 @@ function EditMemberForm({ member: m, allBadges, apiPath }: { member: Member; all
     <form onSubmit={onSubmit}>
       <title>SYN Shop Member - Edit member</title>
       <Form
-        header={<Header variant="h1">Edit {m.full_name}</Header>}
+        header={<Header variant="h1" info={<InfoLink />}>Edit {m.full_name}</Header>}
         errorText={error && <SaveError error={error} />}
         actions={<FormActions saving={saving} cancelHref={`/member/${id}`} />}
       >
@@ -117,7 +118,12 @@ function EditMemberForm({ member: m, allBadges, apiPath }: { member: Member; all
           <Container header={<Header variant="h2">Membership</Header>}>
             <SpaceBetween size="l">
               <SelectField label="Member status" field={bind('member_status')} options={MEMBER_STATUSES} />
-              <SelectField label="Vetted status" field={bind('is_vetted')} options={VETTED_STATUSES} />
+              <SelectField
+                label="Vetted status"
+                info={<InfoLink topic="vetting" ariaLabel="Help: vetted status" />}
+                field={bind('is_vetted')}
+                options={VETTED_STATUSES}
+              />
               <FormField
                 label="Vetting document"
                 description={
@@ -151,7 +157,11 @@ function EditMemberForm({ member: m, allBadges, apiPath }: { member: Member; all
 
           <Container
             header={
-              <Header variant="h2" description="Licenses, Mentor badges and tool certifications.">
+              <Header
+                variant="h2"
+                info={<InfoLink topic="badges" ariaLabel="Help: badges" />}
+                description="Licenses, Mentor badges and tool certifications."
+              >
                 Badges
               </Header>
             }

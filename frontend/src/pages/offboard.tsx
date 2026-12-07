@@ -14,6 +14,7 @@ import { type Column, DataTable } from '@/components/data-table'
 import { useNotify } from '@/lib/flash'
 import { ExternalLink } from '@/components/links'
 import { CacheRebuilt, Loaded, Mono } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, errorMessage } from '@/lib/api'
 import { stripeCustomerUrl, text } from '@/lib/format'
 import type { OffboardMember, OffboardResult } from '@/lib/types'
@@ -24,7 +25,7 @@ type OffboardData = { members: OffboardMember[]; stripe_cache_rebuild: string | 
 function OffboardResultView({ result, onBack }: { result: OffboardResult; onBack: () => void }) {
   const needsAttention = result.results.some((r) => !r.ok)
   return (
-    <ContentLayout header={<Header variant="h1">Offboarded {result.member.full_name}</Header>}>
+    <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Offboarded {result.member.full_name}</Header>}>
       <SpaceBetween size="l">
         {needsAttention && <Alert type="warning">Some steps need finishing by hand. See below.</Alert>}
         <Table
@@ -154,7 +155,7 @@ export function OffboardPage() {
   ]
 
   return (
-    <ContentLayout header={<Header variant="h1">Offboard cancelled members</Header>}>
+    <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Offboard cancelled members</Header>}>
       <SpaceBetween size="l">
         <Alert type="info">
           These members no longer have a Stripe subscription but still have access to the shop. Offboarding a member

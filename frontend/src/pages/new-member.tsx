@@ -9,6 +9,7 @@ import { useNavigate, useParams } from 'react-router'
 import { FormActions, SelectField, TextField } from '@/components/fields'
 import { useNotify } from '@/lib/flash'
 import { Loaded, SaveError } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { text } from '@/lib/format'
 import type { NewMember } from '@/lib/types'
@@ -49,7 +50,7 @@ function NewMemberForm({ member: m, apiPath }: { member: NewMember; apiPath: str
   return (
     <form onSubmit={onSubmit}>
       <Form
-        header={<Header variant="h1">Onboard new member</Header>}
+        header={<Header variant="h1" info={<InfoLink />}>Onboard new member</Header>}
         errorText={error && <SaveError error={error} />}
         actions={<FormActions saving={saving} cancelHref="/admin/onboard" />}
       >
@@ -77,7 +78,12 @@ function NewMemberForm({ member: m, apiPath }: { member: NewMember; apiPath: str
           <Container header={<Header variant="h2">Member details</Header>}>
             <SpaceBetween size="l">
               <TextField label="Full name" field={bind('full_name')} />
-              <SelectField label="Vetted status" field={bind('is_vetted')} options={['NOT VETTED', 'VETTED']} />
+              <SelectField
+                label="Vetted status"
+                info={<InfoLink topic="vetting" ariaLabel="Help: vetted status" />}
+                field={bind('is_vetted')}
+                options={['NOT VETTED', 'VETTED']}
+              />
               <TextField label="Locker #" field={bind('locker_num')} />
               <TextField label="Kiosk LED color" field={bind('led_color')} />
               <TextField label="Cell #" type="text" field={bind('mobile')} />

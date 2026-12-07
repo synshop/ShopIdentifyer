@@ -7,6 +7,7 @@ import { type Column, DataTable } from '@/components/data-table'
 import { EventTable } from '@/components/event-table'
 import { RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { memberUrl } from '@/lib/format'
 import type { EventLogEntry, TopLogin } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -30,7 +31,7 @@ export function EventLogPage() {
     <ContentLayout
       header={
         <Header
-          variant="h1"
+          variant="h1" info={<InfoLink />}
           description="Electric Badger, the door controller, sends every badge swipe here as it happens. It decides whether to open the door; this page only records the result."
         >
           Access control event log

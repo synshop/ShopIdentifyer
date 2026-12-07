@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { type Column, DataTable } from '@/components/data-table'
 import { useNotify } from '@/lib/flash'
 import { Loaded } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, errorMessage } from '@/lib/api'
 import type { AssignableMember } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
@@ -53,7 +54,7 @@ export function DoorAccessAssignPage() {
   return (
     <ContentLayout
       header={
-        <Header variant="h1" description="Members must be active and VETTED to show up here.">
+        <Header variant="h1" info={<InfoLink />} description="Members must be active and VETTED to show up here.">
           Assign token {hex}
         </Header>
       }

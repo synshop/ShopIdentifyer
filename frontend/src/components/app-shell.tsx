@@ -3,10 +3,13 @@ import BreadcrumbGroup, { type BreadcrumbGroupProps } from '@cloudscape-design/c
 import SideNavigation, { type SideNavigationProps } from '@cloudscape-design/components/side-navigation'
 import TopNavigation from '@cloudscape-design/components/top-navigation'
 import { Mode } from '@cloudscape-design/global-styles'
-import { useState } from 'react'
-import { matchPath, Outlet, useLocation } from 'react-router'
+import { useMemo, useState } from 'react'
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { Flashes } from '@/components/flash'
+import { HelpContext } from '@/help/help-context'
+import { TopicHelpPanel } from '@/help/help-panel'
+import { pageTopics, type TopicId } from '@/help/topics'
 import { useFollow } from '@/lib/router'
 import { getMode, setMode } from '@/lib/theme'
 
@@ -31,6 +34,8 @@ const navItems: SideNavigationProps.Item[] = [
     ],
   },
   { type: 'link', text: 'Reports', href: '/admin/reports' },
+  { type: 'divider' },
+  { type: 'link', text: 'Help', href: '/admin/help' },
 ]
 
 // Breadcrumb trail for each page, by route pattern. Each entry names its parent.
@@ -48,6 +53,8 @@ const pages: { path: string; text: string; parent?: string }[] = [
   { path: '/admin/reports', text: 'Reports', parent: '/admin' },
   { path: '/admin/reports/missing-vetted-membership-form', text: 'Missing vetted membership form', parent: '/admin/reports' },
   { path: '/admin/reports/missing-liability-waiver', text: 'Missing liability waiver', parent: '/admin/reports' },
+  { path: '/admin/reports/badges', text: 'Member badges', parent: '/admin/reports' },
+  { path: '/admin/help', text: 'User guide', parent: '/admin' },
   { path: '/member/new/:stripeId', text: 'Onboard member', parent: '/admin/onboard' },
   { path: '/member/:stripeId', text: 'Member', parent: '/admin' },
   { path: '/member/:stripeId/edit', text: 'Edit', parent: '/member/:stripeId' },
@@ -67,6 +74,11 @@ function breadcrumbs(pathname: string): BreadcrumbGroupProps.Item[] {
   return trail
 }
 
+// The help topic for a page, shown when the help panel opens
+function pageTopic(pathname: string): TopicId {
+  return pageTopics.find((p) => matchPath(p.path, pathname))?.topic ?? 'getting-started'
+}
+
 // The side nav highlights the section a page belongs to
 function activeNavHref(pathname: string): string {
   if (pathname.startsWith('/admin/dooraccess')) return '/admin/dooraccess'
@@ -78,11 +90,27 @@ function activeNavHref(pathname: string): string {
 export function AppShell() {
   const { pathname } = useLocation()
   const onFollow = useFollow()
+  const navigate = useNavigate()
   // The landing page ("/") is the only one visitors see logged out
   const isLanding = pathname === '/'
   // The side nav starts closed on every page load; the menu button opens it
   const [navOpen, setNavOpen] = useState(false)
   const [mode, setModeState] = useState(getMode)
+
+  // Help panel. It opens at the page's topic; Info links and "Learn more" can pick
+  // another, which lasts until you go to another page.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [chosenTopic, setChosenTopic] = useState<{ pathname: string; topic: TopicId }>()
+  const helpTopic = chosenTopic?.pathname === pathname ? chosenTopic.topic : pageTopic(pathname)
+  const help = useMemo(
+    () => ({
+      openHelp: (topic?: TopicId) => {
+        setChosenTopic({ pathname, topic: topic ?? pageTopic(pathname) })
+        setHelpOpen(true)
+      },
+    }),
+    [pathname],
+  )
   const toggleMode = () => {
     const next = mode === Mode.Dark ? Mode.Light : Mode.Dark
     setMode(next)
@@ -105,7 +133,7 @@ export function AppShell() {
   )
 
   return (
-    <>
+    <HelpContext.Provider value={help}>
       <div id="top-nav" style={{ position: 'sticky', top: 0, zIndex: 1002 }}>
         <TopNavigation
           identity={{
@@ -129,7 +157,21 @@ export function AppShell() {
       </div>
       <AppLayout
         headerSelector="#top-nav"
-        toolsHide
+        toolsHide={isLanding}
+        toolsOpen={helpOpen}
+        onToolsChange={({ detail }) => setHelpOpen(detail.open)}
+        tools={
+          <TopicHelpPanel
+            topic={helpTopic}
+            onTopic={(topic) => setChosenTopic({ pathname, topic })}
+            onOpenGuide={(topic) => {
+              // The guide shows the same text, so the panel would only repeat it
+              setHelpOpen(false)
+              navigate(`/admin/help#${topic}`)
+            }}
+          />
+        }
+        ariaLabels={{ tools: 'Help', toolsToggle: 'Open help', toolsClose: 'Close help' }}
         navigationHide={isLanding}
         navigationOpen={navOpen}
         onNavigationChange={({ detail }) => setNavOpen(detail.open)}
@@ -149,6 +191,6 @@ export function AppShell() {
         notifications={<Flashes />}
         content={<Outlet />}
       />
-    </>
+    </HelpContext.Provider>
   )
 }

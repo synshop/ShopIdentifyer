@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router'
 import { FormActions, TextField } from '@/components/fields'
 import { useNotify } from '@/lib/flash'
 import { SaveError } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { useFields } from '@/lib/use-fields'
 
@@ -42,7 +43,7 @@ export function DoorAccessBulkNewTokensPage() {
       <Form
         header={
           <Header
-            variant="h1"
+            variant="h1" info={<InfoLink />}
             description="Nothing is saved unless every line is valid."
           >
             Bulk add new RFID tokens

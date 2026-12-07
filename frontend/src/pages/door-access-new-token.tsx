@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router'
 import { FormActions, TextField } from '@/components/fields'
 import { useNotify } from '@/lib/flash'
 import { SaveError } from '@/components/page'
+import { InfoLink } from '@/help/info-link'
 import { apiPost, saveError, type SaveErrorInfo } from '@/lib/api'
 import { useFields } from '@/lib/use-fields'
 
@@ -37,7 +38,7 @@ export function DoorAccessNewTokenPage() {
       <Form
         header={
           <Header
-            variant="h1"
+            variant="h1" info={<InfoLink />}
             description="Enter the Electric Badger slot ID, the RFID token's hex value and any comments about the token."
           >
             Add a new RFID token
@@ -48,7 +49,11 @@ export function DoorAccessNewTokenPage() {
       >
         <Container>
           <SpaceBetween size="l">
-            <TextField label="EB ID" field={bind('eb_id')} />
+            <TextField
+              label="EB ID"
+              info={<InfoLink topic="token-terms" ariaLabel="Help: EB ID" />}
+              field={bind('eb_id')}
+            />
             <TextField label="RFID token (hex)" field={bind('rfid_token_hex')} />
             <TextField label="Token comment" field={bind('rfid_token_comment')} />
           </SpaceBetween>

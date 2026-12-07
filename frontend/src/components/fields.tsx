@@ -10,6 +10,7 @@ import type { Binding } from '@/lib/use-fields'
 
 export function TextField({
   label,
+  info,
   description,
   constraintText,
   field,
@@ -17,6 +18,7 @@ export function TextField({
   placeholder,
 }: {
   label: string
+  info?: ReactNode
   description?: ReactNode
   constraintText?: ReactNode
   field: Binding
@@ -24,7 +26,7 @@ export function TextField({
   placeholder?: string
 }) {
   return (
-    <FormField label={label} description={description} constraintText={constraintText}>
+    <FormField label={label} info={info} description={description} constraintText={constraintText}>
       <Input
         type={type}
         value={field.value}
@@ -35,9 +37,19 @@ export function TextField({
   )
 }
 
-export function SelectField({ label, field, options }: { label: string; field: Binding; options: string[] }) {
+export function SelectField({
+  label,
+  info,
+  field,
+  options,
+}: {
+  label: string
+  info?: ReactNode
+  field: Binding
+  options: string[]
+}) {
   return (
-    <FormField label={label}>
+    <FormField label={label} info={info}>
       <Select
         selectedOption={{ label: field.value, value: field.value }}
         options={options.map((o) => ({ label: o, value: o }))}
