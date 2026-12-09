@@ -1,5 +1,5 @@
 #!/bin/bash
-VERSION=0.5.3
+VERSION=0.5.4
 docker build -t shopidentifyer:$VERSION .
 # Ask for the sudo password up front, so the prompt isn't mixed into the pipeline's output
 sudo -v
