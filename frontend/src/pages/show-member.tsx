@@ -14,7 +14,7 @@ import { type Column, DataTable } from '@/components/data-table'
 import { ExternalLink, RouterButton } from '@/components/links'
 import { Loaded, Mono } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
-import { text, upper } from '@/lib/format'
+import { stripeSubscriptionUrl, text, upper } from '@/lib/format'
 import type { Member, SwipeHistory } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 
@@ -82,7 +82,17 @@ export function ShowMemberPage() {
                   items={[
                     { label: 'Membership status', value: m.member_status },
                     { label: 'Vetted status', value: m.is_vetted },
-                    { label: 'Subscription plan', value: text(m.stripe_plan) },
+                    {
+                      label: 'Subscription plan',
+                      // Members without a subscription have "NA" or no id, so nothing to link to
+                      value: m.stripe_subscription_id?.startsWith('sub_') ? (
+                        <ExternalLink href={stripeSubscriptionUrl(m.stripe_subscription_id)}>
+                          {text(m.stripe_plan)}
+                        </ExternalLink>
+                      ) : (
+                        text(m.stripe_plan)
+                      ),
+                    },
                     { label: 'Payment status', value: <PaymentStatus m={m} /> },
                     { label: 'Contact #', value: text(m.mobile) },
                     { label: 'Kiosk username', value: m.kiosk_username },

@@ -17,6 +17,10 @@ export function stripeCustomerUrl(stripeId: string): string {
   return `https://dashboard.stripe.com/customers/${encodeURIComponent(stripeId)}`
 }
 
+export function stripeSubscriptionUrl(subscriptionId: string): string {
+  return `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(subscriptionId)}`
+}
+
 export function memberUrl(stripeId: string): string {
   return `/member/${encodeURIComponent(stripeId)}`
 }
