@@ -29,15 +29,13 @@ def m_inspect_user(email=None):
     print(c)
 
 
-def coupon_description(subscription, customer):
+def effective_coupon(subscription, customer):
     # Members' coupons are set up in two ways: on the customer, which applies to all
     # their subscriptions, or on the subscription itself. When both are set, Stripe
-    # bills the subscription with its own coupon, so that's the one to show.
+    # bills the subscription with its own coupon, so that's the one that counts.
     for discount in (subscription.get("discount"), customer.get("discount")):
         if discount:
-            coupon = discount["coupon"]
-            # Coupons don't need a name; fall back to the id
-            return coupon.get("name") or coupon["id"]
+            return discount["coupon"]
     return None
 
 
@@ -55,7 +53,8 @@ def get_customer_attributes(subscription):
         "stripe_subscription_status": None,
         "stripe_subscription_created_on": None,
         "stripe_discord_username": None,
-        "stripe_coupon_description": None
+        "stripe_coupon_description": None,
+        "stripe_coupon_percent_off": None
     }
 
     customer = stripe.Customer.retrieve(subscription.customer)
@@ -74,7 +73,12 @@ def get_customer_attributes(subscription):
     for field in WAIVER_FIELDS:
         user[field] = metadata.get(field)
 
-    user["stripe_coupon_description"] = coupon_description(subscription, customer)
+    coupon = effective_coupon(subscription, customer)
+    if coupon:
+        # Coupons don't need a name; fall back to the id
+        user["stripe_coupon_description"] = coupon.get("name") or coupon["id"]
+        # 100 means the coupon makes the membership free
+        user["stripe_coupon_percent_off"] = coupon.get("percent_off")
 
     # Determine if member is in good standing 
     for last_payment_intent in stripe.PaymentIntent.list(customer=subscription.customer, limit=1):

@@ -158,6 +158,7 @@ def rebuild_stripe_cache():
                 'subscription_status': member['stripe_subscription_status'],
                 'subscription_created_on': member['stripe_subscription_created_on'],
                 'coupon': member['stripe_coupon_description'],
+                'coupon_percent_off': member['stripe_coupon_percent_off'],
             }
             row.update({f: member[f] for f in identity.stripe.WAIVER_FIELDS})
 
@@ -1452,9 +1453,11 @@ def get_top_logins(n=10):
 # Get public membership statistics
 def get_public_stats():
     stats = {
+        # On the Free Membership plan, or on another plan with a 100% off coupon
         'total_free': {
             'count': 0,
-            'sql': 'select count(*) from stripe_cache where subscription_description = "Free Membership"'
+            'sql': 'select count(*) from stripe_cache where subscription_description = "Free Membership" '
+                   'or coupon_percent_off = 100'
         },
         'total_paused': {
             'count': 0,

@@ -43,6 +43,7 @@ create table `shopid`.`stripe_cache` (
   subscription_status varchar(255),
   subscription_created_on varchar(255),
   coupon varchar(255),
+  coupon_percent_off decimal(5,2),
   waiver_auth0_sub varchar(255),
   waiver_dob varchar(255),
   waiver_esign_consent varchar(255),
