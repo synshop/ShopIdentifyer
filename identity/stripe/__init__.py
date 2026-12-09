@@ -29,6 +29,18 @@ def m_inspect_user(email=None):
     print(c)
 
 
+def coupon_description(subscription, customer):
+    # Members' coupons are set up in two ways: on the customer, which applies to all
+    # their subscriptions, or on the subscription itself. When both are set, Stripe
+    # bills the subscription with its own coupon, so that's the one to show.
+    for discount in (subscription.get("discount"), customer.get("discount")):
+        if discount:
+            coupon = discount["coupon"]
+            # Coupons don't need a name; fall back to the id
+            return coupon.get("name") or coupon["id"]
+    return None
+
+
 def get_customer_attributes(subscription):
 
     # User Model
@@ -62,8 +74,7 @@ def get_customer_attributes(subscription):
     for field in WAIVER_FIELDS:
         user[field] = metadata.get(field)
 
-    if customer["discount"]:
-        user["stripe_coupon_description"] = customer["discount"]["coupon"]["name"]
+    user["stripe_coupon_description"] = coupon_description(subscription, customer)
 
     # Determine if member is in good standing 
     for last_payment_intent in stripe.PaymentIntent.list(customer=subscription.customer, limit=1):
