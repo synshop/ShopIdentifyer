@@ -33,6 +33,8 @@ export type AdminMember = {
   last_payment_status: string | null
   discord_username: string | null
   coupon: string | null
+  // Their coupon is 100% off
+  free_coupon: boolean
   has_rfid: boolean
 }
 

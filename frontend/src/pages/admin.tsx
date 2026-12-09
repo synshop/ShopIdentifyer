@@ -20,7 +20,9 @@ type AdminData = { members: AdminMember[]; events: EventLogEntry[]; stats: Stats
 
 function memberWarning(m: AdminMember): string | null {
   if (upper(m.subscription_description) === 'PAUSED MEMBERSHIP') return 'Paused membership'
-  if (m.last_payment_status !== null && upper(m.last_payment_status) !== 'SUCCEEDED') return 'Payment issue'
+  // Members with a 100% off coupon aren't charged, so a failed payment isn't an issue
+  if (!m.free_coupon && m.last_payment_status !== null && upper(m.last_payment_status) !== 'SUCCEEDED')
+    return 'Payment issue'
   return null
 }
 

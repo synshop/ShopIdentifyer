@@ -1489,9 +1489,12 @@ def get_public_stats():
             'count': 0,
             'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "NOT VETTED" AND member_status = "ACTIVE");'
         },
+        # Members with a 100% off coupon aren't charged, so a failed payment isn't an issue.
+        # coupon_percent_off is NULL without a coupon, hence the IS NULL
         'total_failed_payment': {
             'count': 0,
-            'sql': 'select count(*) from stripe_cache where last_payment_status <> "succeeded"'
+            'sql': 'select count(*) from stripe_cache where last_payment_status <> "succeeded" '
+                   'and (coupon_percent_off is null or coupon_percent_off <> 100)'
         },
         'total_door_access': {
             'count': 0,
@@ -1524,7 +1527,8 @@ def get_admin_view():
             s.subscription_description,
             s.last_payment_status,
             s.discord_username,
-            s.coupon
+            s.coupon,
+            s.coupon_percent_off = 100 AS free_coupon
         FROM 
             members m
         JOIN
@@ -1542,6 +1546,8 @@ def get_admin_view():
     ret_members = []
 
     for m in members:
+        # NULL (no coupon) or 0 from MySQL
+        m['free_coupon'] = bool(m['free_coupon'])
         m['has_rfid'] = member_has_authorized_rfid(m['stripe_id']) 
         ret_members.append(m)
 
