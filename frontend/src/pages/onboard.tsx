@@ -3,11 +3,10 @@ import ContentLayout from '@cloudscape-design/components/content-layout'
 import Header from '@cloudscape-design/components/header'
 import Link from '@cloudscape-design/components/link'
 import SpaceBetween from '@cloudscape-design/components/space-between'
-import StatusIndicator from '@cloudscape-design/components/status-indicator'
 
 import { type Column, DataTable } from '@/components/data-table'
 import { RouterLink } from '@/components/links'
-import { CacheRebuilt, Loaded, Mono } from '@/components/page'
+import { CacheRebuilt, Loaded } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
 import { upper } from '@/lib/format'
 import type { OnboardEntry, Stats } from '@/lib/types'
@@ -15,31 +14,18 @@ import { useApi } from '@/lib/use-api'
 
 type OnboardData = { members: OnboardEntry[]; stats: Stats; stripe_cache_rebuild: string | null }
 
-const isPaused = (m: OnboardEntry) => upper(m.stripe_subscription_description) === 'PAUSED MEMBERSHIP'
-
 const columns: Column<OnboardEntry>[] = [
   {
     id: 'stripe',
     header: 'Stripe ID',
-    // Paused members can't be onboarded, so they get no link
-    cell: (m) =>
-      isPaused(m) ? (
-        <Mono>{m.stripe_id}</Mono>
-      ) : (
-        <RouterLink href={`/member/new/${encodeURIComponent(m.stripe_id)}`}>{m.stripe_id}</RouterLink>
-      ),
+    cell: (m) => <RouterLink href={`/member/new/${encodeURIComponent(m.stripe_id)}`}>{m.stripe_id}</RouterLink>,
   },
   { id: 'name', header: 'Full name', cell: (m) => m.drupal_legal_name ?? '', sortingField: 'drupal_legal_name' },
   { id: 'email', header: 'Stripe email', cell: (m) => m.stripe_email ?? '', sortingField: 'stripe_email' },
   {
     id: 'plan',
     header: 'Subscription plan',
-    cell: (m) =>
-      isPaused(m) ? (
-        <StatusIndicator type="warning">PAUSED - can't onboard yet</StatusIndicator>
-      ) : (
-        upper(m.stripe_subscription_description)
-      ),
+    cell: (m) => upper(m.stripe_subscription_description),
   },
   { id: 'payment', header: 'Payment status', cell: (m) => upper(m.stripe_last_payment_status) },
 ]
@@ -55,8 +41,7 @@ export function OnboardPage() {
           trying to onboard and they just created their account, give it a few minutes and check back. Otherwise email{' '}
           <Link href="mailto:brian@synshop.org">brian@synshop.org</Link> and he will look into it.{' '}
           <strong>
-            Onboarded members must have an active subscription plan and it cannot be Paused. Ask them to fix that
-            first.
+            Onboarded members must have an active subscription plan. Ask them to fix that first.
           </strong>
         </Alert>
 

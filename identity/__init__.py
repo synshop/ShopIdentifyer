@@ -375,7 +375,7 @@ def send_payment_alert_email(sub_id=None):
 
     email_subject = "[DOOR ACCESS ALERT] - %s swiped in but has a Stripe issue" % (member['full_name'],)
     email_body = """
-    The following member swiped in but their Stripe status is delinquent or in a Paused membership state
+    The following member swiped in but their Stripe status is delinquent
 
     Name:
     %s
@@ -1461,8 +1461,7 @@ def get_public_stats():
         },
         'total_need_onboarding': {
             'count': 0,
-            'sql': 'select count(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" and '
-                   'stripe_id NOT IN (SELECT stripe_id FROM members) '
+            'sql': 'select count(*) FROM stripe_cache WHERE stripe_id NOT IN (SELECT stripe_id FROM members)'
         },
         # Inactive members with a subscription, the "Need Reactivation" section of reactivate.html
         'total_need_reactivation': {
@@ -1479,16 +1478,16 @@ def get_public_stats():
         },
         'total_vetted': {
             'count': 0,
-            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "VETTED" AND member_status = "ACTIVE");'
+            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "VETTED" AND member_status = "ACTIVE");'
         },
-        # Active members, vetted or not, with a subscription that isn't paused
+        # Active members, vetted or not, with a Stripe subscription
         'total_active_members': {
             'count': 0,
-            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE member_status = "ACTIVE");'
+            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE stripe_id IN (SELECT stripe_id FROM members WHERE member_status = "ACTIVE");'
         },
         'total_not_vetted': {
             'count': 0,
-            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "NOT VETTED" AND member_status = "ACTIVE");'
+            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "NOT VETTED" AND member_status = "ACTIVE");'
         },
         # Members with a 100% off coupon aren't charged, so a failed payment isn't an issue.
         # coupon_percent_off is NULL without a coupon, hence the IS NULL

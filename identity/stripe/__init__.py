@@ -3,7 +3,6 @@ from identity import app
 
 PAYMENT_SUCCEEDED = "succeeded"
 ACTIVE_SUBSCRIPTION = "active"
-PAUSED_MEMBERSHIP = "Paused Membership"
 FREE_MEMBERSHIP = "Free Membership"
 
 # Liability waiver details the signup flow writes to the Stripe customer's metadata.
@@ -140,9 +139,7 @@ def member_is_in_good_standing(subscription_id=None):
     if stripe_subscription_description == FREE_MEMBERSHIP:
         return True
     
-    if payment_status == PAYMENT_SUCCEEDED and \
-        subscription_status == ACTIVE_SUBSCRIPTION and \
-        stripe_subscription_description != PAUSED_MEMBERSHIP:
+    if payment_status == PAYMENT_SUCCEEDED and subscription_status == ACTIVE_SUBSCRIPTION:
         return True
     else:
         return False

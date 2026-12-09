@@ -138,7 +138,7 @@ export const topics: Record<TopicId, Topic> = {
         <h3>Active members</h3>
         <p>
           Everyone currently active. Click a name to open the member, or the plan to open their customer page in Stripe.
-          Rows that need attention, such as a paused membership or a failed payment, are flagged.
+          Rows with a failed payment are flagged.
         </p>
       </>
     ),
@@ -155,7 +155,7 @@ export const topics: Record<TopicId, Topic> = {
         </p>
         <ul>
           <li>
-            They must have an active plan that isn't <strong>Paused</strong>. Ask them to fix that first.
+            They must have an active plan. Ask them to fix that first.
           </li>
           <li>
             Someone who signed up just now won't be listed until the next Stripe cache rebuild. Check the{' '}
