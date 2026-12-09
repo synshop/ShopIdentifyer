@@ -1459,10 +1459,6 @@ def get_public_stats():
             'sql': 'select count(*) from stripe_cache where subscription_description = "Free Membership" '
                    'or coupon_percent_off = 100'
         },
-        'total_paused': {
-            'count': 0,
-            'sql': 'select count(*) from stripe_cache where subscription_description = "Paused Membership"'
-        },
         'total_need_onboarding': {
             'count': 0,
             'sql': 'select count(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" and '
@@ -1485,6 +1481,11 @@ def get_public_stats():
             'count': 0,
             'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "VETTED" AND member_status = "ACTIVE");'
         },
+        # Active members, vetted or not, with a subscription that isn't paused
+        'total_active_members': {
+            'count': 0,
+            'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE member_status = "ACTIVE");'
+        },
         'total_not_vetted': {
             'count': 0,
             'sql': 'SELECT COUNT(*) FROM stripe_cache WHERE subscription_description <> "Paused Membership" AND stripe_id IN (SELECT stripe_id FROM members WHERE IS_VETTED = "NOT VETTED" AND member_status = "ACTIVE");'
@@ -1495,10 +1496,6 @@ def get_public_stats():
             'count': 0,
             'sql': 'select count(*) from stripe_cache where last_payment_status <> "succeeded" '
                    'and (coupon_percent_off is null or coupon_percent_off <> 100)'
-        },
-        'total_door_access': {
-            'count': 0,
-            'sql': 'select count(*) from members'
         }
     }
 

@@ -104,7 +104,7 @@ export function AdminPage() {
           <SpaceBetween size="l">
             <Container header={<Header variant="h2">Members</Header>}>
               <ColumnLayout columns={5} variant="text-grid" minColumnWidth={120}>
-                <Stat label="Active" value={stats.total_vetted + stats.total_not_vetted} />
+                <Stat label="Active" value={stats.total_active_members} />
                 <Stat label="Vetted" value={stats.total_vetted} />
                 <Stat label="Not vetted" value={stats.total_not_vetted} />
                 <Stat label="Free" value={stats.total_free} />

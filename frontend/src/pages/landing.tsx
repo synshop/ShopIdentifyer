@@ -43,7 +43,7 @@ export function LandingPage() {
           <SpaceBetween size="l">
             <Container header={<Header variant="h2">Members</Header>}>
               <ColumnLayout columns={3} variant="text-grid">
-                <Stat label="Active" count={s.total_vetted + s.total_not_vetted} />
+                <Stat label="Active" count={s.total_active_members} />
                 <Stat label="Vetted" count={s.total_vetted} />
                 <Stat label="Regular" count={s.total_not_vetted} />
               </ColumnLayout>

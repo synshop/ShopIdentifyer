@@ -2,14 +2,13 @@
 
 export type Stats = {
   total_free: number
-  total_paused: number
   total_need_onboarding: number
   total_need_reactivation: number
   total_need_offboarding: number
+  total_active_members: number
   total_vetted: number
   total_not_vetted: number
   total_failed_payment: number
-  total_door_access: number
 }
 
 export type EventLogEntry = {
