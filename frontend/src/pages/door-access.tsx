@@ -8,7 +8,7 @@ import { type Column, DataTable } from '@/components/data-table'
 import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
 import { Loaded, Mono } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
-import { hexToInt, stripeCustomerUrl, text } from '@/lib/format'
+import { hexToInt, stripeCustomerUrl, text, tokenManageUrl } from '@/lib/format'
 import type { AssignedToken, UnassignedToken } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 
@@ -23,10 +23,6 @@ function Hex({ hex }: { hex: string }) {
       </Box>
     </>
   )
-}
-
-function manageUrl(hex: string) {
-  return `/admin/dooraccess/tokenattributes/edit?rfid_token_hex=${encodeURIComponent(hex)}`
 }
 
 const unassignedColumns: Column<UnassignedToken>[] = [
@@ -72,7 +68,7 @@ function assignedColumns(inactive: boolean): Column<AssignedToken>[] {
       sortingField: 'full_name',
     },
     { id: 'created', header: 'Created on', cell: (t) => t.created_on, sortingField: 'created_on' },
-    { id: 'action', header: 'Action', cell: (t) => <RouterLink href={manageUrl(t.rfid_token_hex)}>Manage</RouterLink> },
+    { id: 'action', header: 'Action', cell: (t) => <RouterLink href={tokenManageUrl(t.rfid_token_hex)}>Manage</RouterLink> },
   ]
 }
 

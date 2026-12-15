@@ -11,10 +11,10 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import { useParams } from 'react-router'
 
 import { type Column, DataTable } from '@/components/data-table'
-import { ExternalLink, RouterButton } from '@/components/links'
-import { Loaded, Mono } from '@/components/page'
+import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
+import { Loaded } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
-import { stripeSubscriptionUrl, text, upper } from '@/lib/format'
+import { stripeSubscriptionUrl, text, tokenManageUrl, upper } from '@/lib/format'
 import type { Member, SwipeHistory } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 
@@ -96,7 +96,23 @@ export function ShowMemberPage() {
                     { label: 'Payment status', value: <PaymentStatus m={m} /> },
                     { label: 'Contact #', value: text(m.mobile) },
                     { label: 'Kiosk username', value: m.kiosk_username },
-                    { label: 'RFID tokens', value: <Mono>{m.rfid_tokens.toUpperCase()}</Mono> },
+                    {
+                      label: 'RFID tokens',
+                      // The API sends them as one comma-separated string; each links to its Manage page
+                      value: (
+                        <SpaceBetween direction="horizontal" size="xs">
+                          {m.rfid_tokens
+                            .split(',')
+                            .map((hex) => hex.trim())
+                            .filter(Boolean)
+                            .map((hex) => (
+                              <RouterLink key={hex} href={tokenManageUrl(hex)}>
+                                {hex.toUpperCase()}
+                              </RouterLink>
+                            ))}
+                        </SpaceBetween>
+                      ),
+                    },
                   ]}
                 />
               </ColumnLayout>

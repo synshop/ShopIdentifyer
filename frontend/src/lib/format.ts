@@ -21,6 +21,11 @@ export function stripeSubscriptionUrl(subscriptionId: string): string {
   return `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(subscriptionId)}`
 }
 
+// The Manage RFID token page for a token
+export function tokenManageUrl(hex: string): string {
+  return `/admin/dooraccess/tokenattributes/edit?rfid_token_hex=${encodeURIComponent(hex)}`
+}
+
 export function memberUrl(stripeId: string): string {
   return `/member/${encodeURIComponent(stripeId)}`
 }
