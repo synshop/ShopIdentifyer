@@ -425,13 +425,16 @@ def build_offboarding_report(members, bad_standing=()):
     # --- Plain text, for mail clients that don't show HTML
     text = ["%d NEED OFFBOARDING" % len(members),
             "No Stripe subscription, but they still have access.",
-            "Offboard them in ShopIdentifyer: Members > Offboard.", ""]
+            "Remove their cards from the door controller and take anyone with a VCarve Pro",
+            "license off the VCarve Pro member list, then offboard them in ShopIdentifyer:",
+            "Members > Offboard.", ""]
     for m in members:
         tokens = ", ".join(t['rfid_token_hex'] for t in m['rfid_tokens']) or "none"
         text += ["- %s" % m['full_name'],
                  "  Status: %s, %s" % (m['member_status'], m['is_vetted']),
                  "  RFID tokens: %s" % tokens,
-                 "  Discord: %s" % (m['discord_username'] or "none"), ""]
+                 "  Discord: %s" % (m['discord_username'] or "none"),
+                 "  VCarve Pro: %s" % ("yes, remove from the member list" if m.get('has_vcarve') else "no"), ""]
     if not members:
         text += ["None", ""]
     text += ["", "%d IN BAD STANDING (heads up, no action needed yet)" % len(bad_standing),
@@ -457,6 +460,7 @@ def build_offboarding_report(members, bad_standing=()):
         _email_row('Status', '%s, %s' % (esc(m['member_status']), esc(m['is_vetted']))),
         _email_row('RFID tokens', esc(", ".join(t['rfid_token_hex'] for t in m['rfid_tokens']) or "None")),
         _email_row('Discord', esc(m['discord_username'] or "None")),
+        _email_row('VCarve Pro', '<strong>Yes</strong>, remove from the member list' if m.get('has_vcarve') else 'No'),
     ], '#d63f38', _email_card_link(_site_url(_member_path(m['stripe_id'])))) for m in members]
 
     bad_cards = [_email_card(m['full_name'] or m['stripe_id'], [
@@ -475,8 +479,9 @@ def build_offboarding_report(members, bad_standing=()):
     ) % (len(members), len(bad_standing),
          _email_button(_site_url('/admin/offboard'), 'Open the Offboard page') if members else '',
          section('Need offboarding', len(members),
-                 'No Stripe subscription, but they still have access. Remove their cards from the door controller, '
-                 'then offboard them in ShopIdentifyer: <strong>Members &rsaquo; Offboard</strong>.',
+                 'No Stripe subscription, but they still have access. Remove their cards from the door controller '
+                 'and take anyone with a VCarve Pro license off the VCarve Pro member list, then offboard them '
+                 'in ShopIdentifyer: <strong>Members &rsaquo; Offboard</strong>.',
                  offboard_cards, 'Nobody needs offboarding.'),
          section('Bad standing', len(bad_standing),
                  'Heads up, no action needed yet. Past due or unpaid: Stripe cancels the subscription if payment '
@@ -1071,8 +1076,14 @@ def get_inactive_members():
     return members
 
 
+# The badge for a VCarve Pro license seat. Its member list is kept by hand on Vectric's
+# site, so offboarding asks for confirmation that the member was taken off it.
+VCARVE_BADGE = 'VCarve Pro License'
+
+
 # Members without a Stripe subscription who still have access:
-# ACTIVE, VETTED or holding RFID token(s) still on the door controller (EB ID set)
+# ACTIVE, VETTED or holding RFID token(s) still on the door controller (EB ID set).
+# has_vcarve says whether they hold a VCarve Pro license seat.
 def get_members_to_offboard():
     db = get_db()
     cur = db.cursor(MySQLdb.cursors.DictCursor)
@@ -1083,7 +1094,9 @@ def get_members_to_offboard():
             m.member_status,
             m.is_vetted,
             m.discord_username,
-            m.changed_on
+            m.changed_on,
+            EXISTS (select 1 from member_badges mb join badges b on b.badge_id = mb.badge_id
+                    where mb.stripe_id = m.stripe_id and b.name = %s) AS has_vcarve
         FROM
             members m
         WHERE
@@ -1094,10 +1107,11 @@ def get_members_to_offboard():
         ORDER BY
             m.full_name
     """
-    cur.execute(sql_stmt)
+    cur.execute(sql_stmt, (VCARVE_BADGE,))
     members = cur.fetchall()
 
     for m in members:
+        m['has_vcarve'] = bool(m['has_vcarve'])
         cur.execute("select rfid_token_hex, eb_id, eb_status, rfid_token_comment from rfid_tokens "
                     "where stripe_id = %s and eb_id is not null", (m['stripe_id'],))
         m['rfid_tokens'] = cur.fetchall()
@@ -1159,6 +1173,18 @@ def offboard_member(stripe_id=None):
         results.append(("RFID token(s)", True, "Set INACTIVE and cleared EB ID: " + token_list))
     else:
         results.append(("RFID token(s)", True, "Member had no tokens on the door controller"))
+
+    # The admin confirmed they're off Vectric's member list; free the seat here too
+    cur.execute("delete mb from member_badges mb join badges b on b.badge_id = mb.badge_id "
+                "where mb.stripe_id = %s and b.name = %s", (stripe_id, VCARVE_BADGE))
+    had_vcarve = cur.rowcount > 0
+    db.commit()
+    if had_vcarve:
+        results.append(("VCarve Pro license", True,
+                        "Removed from the VCarve Pro member list (confirmed by you) and the %s badge removed"
+                        % (VCARVE_BADGE,)))
+    else:
+        results.append(("VCarve Pro license", True, "Member had no VCarve Pro license seat"))
 
     app.logger.info("[OFFBOARD] - User %s offboarded %s, tokens: %s" % (
         session.get('email'), stripe_id, [t['rfid_token_hex'] for t in tokens]))
@@ -2479,6 +2505,10 @@ def api_offboard_member(stripe_id):
 
     if member['rfid_tokens'] and request.form.get('controller_confirmed') != 'yes':
         return api_error("Confirm that %s's card(s) have been removed from the door controller "
+                         "before offboarding." % (member['full_name'],), 400)
+
+    if member['has_vcarve'] and request.form.get('vcarve_confirmed') != 'yes':
+        return api_error("Confirm that %s has been removed from the VCarve Pro member list "
                          "before offboarding." % (member['full_name'],), 400)
 
     results = offboard_member(stripe_id)

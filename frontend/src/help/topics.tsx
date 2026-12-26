@@ -313,7 +313,8 @@ export const topics: Record<TopicId, Topic> = {
         <h3>Who holds what</h3>
         <p>
           The <RouterLink href="/admin/reports/badges">Member Badges</RouterLink> report lists the holders of each badge.
-          Members keep their badges when offboarded, so check member status there, for example to free up a license seat.
+          Members keep their badges when offboarded, except the VCarve Pro License badge, which offboarding removes once
+          you've confirmed they're off the VCarve Pro member list.
         </p>
         <h3>New badge types</h3>
         <p>There's no screen for this yet. Ask whoever runs ShopIdentifyer to add one to the database.</p>
@@ -382,8 +383,13 @@ export const topics: Record<TopicId, Topic> = {
             can't do that for you.
           </li>
           <li>
-            Tick <strong>Card(s) removed from door controller</strong> on their row. <strong>Offboard</strong> stays
-            disabled until you do.
+            If they have a VCarve Pro license seat (the <strong>VCarve Pro</strong> column), <strong>remove them from
+            the VCarve Pro member list</strong>. That's done by hand too.
+          </li>
+          <li>
+            Tick <strong>Card(s) removed from door controller</strong> and{' '}
+            <strong>Removed from VCarve Pro member list</strong> on their row, whichever apply.{' '}
+            <strong>Offboard</strong> stays disabled until you do.
           </li>
           <li>
             Click <strong>Offboard</strong> and confirm.
@@ -396,6 +402,7 @@ export const topics: Record<TopicId, Topic> = {
             Sets their tokens to INACTIVE and clears the EB ID. They keep the token, so it stays linked to them for
             history.
           </li>
+          <li>Removes their VCarve Pro License badge, freeing the seat in ShopIdentifyer.</li>
           <li>
             Removes their Paid and Vetted Discord roles, if role management is on.
           </li>

@@ -66,13 +66,25 @@ export function OffboardPage() {
   const [confirming, setConfirming] = useState<OffboardMember>()
   // Members whose cards were confirmed removed from the door controller
   const [removed, setRemoved] = useState<Set<string>>(new Set())
+  // Members confirmed removed from the VCarve Pro member list
+  const [vcarveRemoved, setVcarveRemoved] = useState<Set<string>>(new Set())
 
   const needsControllerConfirm = (m: OffboardMember) => m.rfid_tokens.length > 0
+
+  const toggle = (set: typeof setRemoved, id: string, on: boolean) =>
+    set((s) => {
+      const next = new Set(s)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
 
   async function offboard(m: OffboardMember) {
     setBusy(true)
     try {
-      const data: Record<string, string> = needsControllerConfirm(m) ? { controller_confirmed: 'yes' } : {}
+      const data: Record<string, string> = {}
+      if (needsControllerConfirm(m)) data.controller_confirmed = 'yes'
+      if (m.has_vcarve) data.vcarve_confirmed = 'yes'
       setResult(await apiPost<OffboardResult>(`/api/offboard/${encodeURIComponent(m.stripe_id)}`, data))
       window.scrollTo({ top: 0 })
     } catch (err) {
@@ -91,6 +103,7 @@ export function OffboardPage() {
         onBack={() => {
           setResult(undefined)
           setRemoved(new Set())
+          setVcarveRemoved(new Set())
           state.reload()
         }}
       />
@@ -122,27 +135,31 @@ export function OffboardPage() {
         ),
     },
     { id: 'discord', header: 'Discord', cell: (m) => text(m.discord_username) },
+    { id: 'vcarve', header: 'VCarve Pro', cell: (m) => (m.has_vcarve ? 'License seat' : 'None') },
     { id: 'changed', header: 'Record last modified', cell: (m) => text(m.changed_on), sortingField: 'changed_on' },
     {
       id: 'offboard',
       header: 'Offboard',
       cell: (m) => {
-        const confirmed = !needsControllerConfirm(m) || removed.has(m.stripe_id)
+        const confirmed =
+          (!needsControllerConfirm(m) || removed.has(m.stripe_id)) &&
+          (!m.has_vcarve || vcarveRemoved.has(m.stripe_id))
         return (
           <SpaceBetween size="xs">
             {needsControllerConfirm(m) && (
               <Checkbox
                 checked={removed.has(m.stripe_id)}
-                onChange={({ detail }) =>
-                  setRemoved((s) => {
-                    const next = new Set(s)
-                    if (detail.checked) next.add(m.stripe_id)
-                    else next.delete(m.stripe_id)
-                    return next
-                  })
-                }
+                onChange={({ detail }) => toggle(setRemoved, m.stripe_id, detail.checked)}
               >
                 Card(s) removed from door controller
+              </Checkbox>
+            )}
+            {m.has_vcarve && (
+              <Checkbox
+                checked={vcarveRemoved.has(m.stripe_id)}
+                onChange={({ detail }) => toggle(setVcarveRemoved, m.stripe_id, detail.checked)}
+              >
+                Removed from VCarve Pro member list
               </Checkbox>
             )}
             <Button disabled={busy || !confirmed} onClick={() => setConfirming(m)}>
@@ -160,10 +177,11 @@ export function OffboardPage() {
         <Alert type="info">
           These members no longer have a Stripe subscription but still have access to the shop. Offboarding a member
           sets them to Inactive / Not Vetted, sets their RFID token(s) to Inactive and clears the EB ID (the member
-          keeps the token), and removes their Paid and Vetted Discord roles.
+          keeps the token), removes their VCarve Pro License badge, and removes their Paid and Vetted Discord roles.
         </Alert>
-        <Alert type="warning" header="Remove RFID tokens from the door controller by hand first">
-          Members with tokens can only be offboarded once you've confirmed that.
+        <Alert type="warning" header="Do these by hand first">
+          Remove their RFID tokens from the door controller, and take members with a VCarve Pro license seat off the
+          VCarve Pro member list. Members can only be offboarded once you've confirmed both.
         </Alert>
 
         <Loaded state={state}>
@@ -198,7 +216,8 @@ export function OffboardPage() {
           </Box>
         }
       >
-        They'll be set to Inactive / Not Vetted, their tokens deactivated and their Discord roles removed.
+        They'll be set to Inactive / Not Vetted, their tokens deactivated
+        {confirming?.has_vcarve ? ', their VCarve Pro License badge removed' : ''} and their Discord roles removed.
       </Modal>
     </ContentLayout>
   )

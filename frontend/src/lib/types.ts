@@ -201,6 +201,8 @@ export type OffboardMember = {
   is_vetted: string
   discord_username: string | null
   changed_on: string | null
+  // Holds a VCarve Pro license seat, so must come off the VCarve Pro member list
+  has_vcarve: boolean
   rfid_tokens: { rfid_token_hex: string; eb_id: number; eb_status: string; rfid_token_comment: string | null }[]
 }
 
