@@ -375,7 +375,7 @@ def _email_card(title, rows, accent, link=''):
             '%s</div>' % (accent, html.escape(title or ''), ''.join(rows), link))
 
 
-def _email_page(heading, body, footer):
+def _email_page(heading, body, footer=None):
     return (
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -383,9 +383,10 @@ def _email_page(heading, body, footer):
         '.desktop-only{display:none !important;max-height:0;overflow:hidden}}</style></head>'
         '<body style="margin:0;padding:0;background:#f4f4f4">'
         '<div style="max-width:600px;margin:0 auto;padding:16px;background:#ffffff;color:#0f141a;%s">'
-        '<h1 style="font-size:22px;margin:4px 0 12px">%s</h1>%s'
-        '<p style="margin:28px 0 0;color:%s;font-size:13px">%s</p>'
-        '</div></body></html>' % (EMAIL_FONT, heading, body, EMAIL_MUTED, footer))
+        '<h1 style="font-size:22px;margin:4px 0 12px">%s</h1>%s%s'
+        '</div></body></html>' % (EMAIL_FONT, heading, body,
+                                  '<p style="margin:28px 0 0;color:%s;font-size:13px">%s</p>' % (EMAIL_MUTED, footer)
+                                  if footer else ''))
 
 
 def _send_email(subject, text, html_body):
@@ -539,7 +540,7 @@ def build_door_access_alert(member, stripe_info, in_good_standing, swiped_at):
     ], accent, _email_card_link(_site_url(_member_path(member['stripe_id']))))
 
     body = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5">%s</p>%s' % (esc(intro), card)
-    html_body = _email_page(heading, body, 'Sent by ShopIdentifyer when a member swipes in.')
+    html_body = _email_page(heading, body)
     return subject, "\n".join(text), html_body
 
 
@@ -558,7 +559,7 @@ def build_unassigned_token_alert(rfid_token_hex, swiped_at):
     ], '#c33d00', _email_card_link(_site_url(_token_path(rfid_token_hex)), 'Manage this token'))
 
     body = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5">%s</p>%s' % (esc(intro), card)
-    html_body = _email_page('Unassigned token used', body, 'Sent by ShopIdentifyer when a token swipes in.')
+    html_body = _email_page('Unassigned token used', body)
     return subject, "\n".join(text), html_body
 
 
