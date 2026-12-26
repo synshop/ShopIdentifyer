@@ -11,6 +11,19 @@ export type Stats = {
   total_failed_payment: number
 }
 
+export type AdminLogEntry = {
+  log_id: number
+  created_on: string
+  admin_email: string
+  // login, onboard, edit_member, change_badges, attach_vetting_doc, assign_token, add_token,
+  // bulk_add_tokens, update_token, transfer_token or offboard
+  action: string
+  stripe_id: string | null
+  rfid_token_hex: string | null
+  details: string | null
+  full_name: string | null
+}
+
 export type EventLogEntry = {
   event_id: number
   stripe_id: string | null

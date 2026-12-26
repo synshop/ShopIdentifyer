@@ -1590,6 +1590,74 @@ def set_member_badges(stripe_id=None, badge_ids=(), awarded_by=None):
     return sorted(names[b] for b in added), sorted(names[b] for b in removed)
 
 
+# ---------------------------------------------------------------------------
+# Admin activity log: who did what, for accountability between admins
+# ---------------------------------------------------------------------------
+
+# Write an entry for an admin's action. A failure here is logged but never stops
+# the action itself, which has already been saved by the time this runs
+def log_admin_action(action, stripe_id=None, rfid_token_hex=None, details=None, admin_email=None):
+    try:
+        db = get_db()
+        cur = db.cursor()
+        cur.execute('insert into admin_log (admin_email, action, stripe_id, rfid_token_hex, details) '
+                    'values (%s,%s,%s,%s,%s)',
+                    (admin_email or session.get('email'), action, stripe_id, rfid_token_hex, details))
+        db.commit()
+    except Exception:
+        app.logger.exception("Couldn't write admin log entry %s for %s" % (action, stripe_id or rfid_token_hex))
+
+
+# Member fields the Edit page saves. Contact details are logged as changed, without
+# their values, so the log doesn't become a second copy of members' phone numbers
+MEMBER_LOGGED_FIELDS = ('member_status', 'is_vetted', 'locker_num', 'led_color')
+MEMBER_PRIVATE_FIELDS = ('mobile', 'emergency_contact_name', 'emergency_contact_mobile')
+
+
+def get_member_editable_fields(stripe_id=None):
+    db = get_db()
+    cur = db.cursor(MySQLdb.cursors.DictCursor)
+    cur.execute('select %s from members where stripe_id = %%s' % ', '.join(MEMBER_LOGGED_FIELDS + MEMBER_PRIVATE_FIELDS),
+                (stripe_id,))
+    return cur.fetchone() or {}
+
+
+# "is_vetted: NOT VETTED → VETTED; mobile changed" for what an edit changed, or None
+def describe_member_changes(before, form):
+    def norm(v):
+        return '' if v is None else str(v)
+    changes = []
+    for field in MEMBER_LOGGED_FIELDS + MEMBER_PRIVATE_FIELDS:
+        old, new = norm(before.get(field)), norm(form.get(field))
+        if old == new:
+            continue
+        if field in MEMBER_PRIVATE_FIELDS:
+            changes.append('%s changed' % field)
+        else:
+            changes.append('%s: %s → %s' % (field, old or '(blank)', new or '(blank)'))
+    return '; '.join(changes) or None
+
+
+def get_rfid_token_by_eb_id(eb_id=None):
+    db = get_db()
+    cur = db.cursor(MySQLdb.cursors.DictCursor)
+    cur.execute('select * from rfid_tokens where eb_id = %s', (eb_id,))
+    return cur.fetchone()
+
+
+# The most recent admin log entries, newest first, with the member's name
+def get_admin_log(n=1000):
+    db = get_db()
+    cur = db.cursor(MySQLdb.cursors.DictCursor)
+    cur.execute('select l.log_id, l.created_on, l.admin_email, l.action, l.stripe_id, l.rfid_token_hex, '
+                'l.details, m.full_name from admin_log l left join members m on m.stripe_id = l.stripe_id '
+                'order by l.log_id desc limit %s', (n,))
+    rows = cur.fetchall()
+    for r in rows:
+        r['created_on'] = str(r['created_on'])
+    return rows
+
+
 # Everyone holding each badge, for the badge report
 def get_badge_holders():
     cur = get_db().cursor(MySQLdb.cursors.DictCursor)
@@ -1832,6 +1900,7 @@ SPA_ADMIN_PAGES = (
     '/admin/reports/missing-vetted-membership-form',
     '/admin/reports/missing-liability-waiver',
     '/admin/reports/badges',
+    '/admin/reports/admin-activity',
     '/member/new/<stripe_id>',
     '/member/<stripe_id>',
     '/member/<stripe_id>/edit',
@@ -1883,6 +1952,7 @@ def auth0_callback():
             app.logger.info(f'CB - {email} is classified as an admin, redirecting to /admin...')
             session['logged_in'] = True
             session['email'] = email
+            log_admin_action('login', admin_email=email)
             return redirect('/admin')
         else:
             app.logger.info(f'CB - {email} IS NOT classified as an admin, redirecting to /...')
@@ -2026,6 +2096,7 @@ def api_new_member(stripe_id):
 def api_onboard_new_member(stripe_id):
     insert_new_member(stripe_id, request)
     app.logger.info("User %s successfully on-boarded member %s" % (session['email'], stripe_id))
+    log_admin_action('onboard', stripe_id=stripe_id, details=request.form.get('is_vetted', 'NOT VETTED'))
     return jsonify({"ok": True})
 
 
@@ -2071,15 +2142,23 @@ def api_edit_member(stripe_id):
         if not badge_ids <= known:
             return api_error("Unknown badge ID(s): %s" % (sorted(badge_ids - known),), 400)
 
+    before = get_member_editable_fields(stripe_id)
     update_member(request)
+    changes = describe_member_changes(before, request.form)
+    if changes:
+        log_admin_action('edit_member', stripe_id=stripe_id, details=changes)
     if badge_ids is not None:
         added, removed = set_member_badges(stripe_id, badge_ids, session['email'])
         if added or removed:
             app.logger.info("User %s changed badges for member %s, added: %s, removed: %s" % (
                 session['email'], stripe_id, added, removed))
+            names = {b['badge_id']: b['name'] for b in get_badges()}
+            log_admin_action('change_badges', stripe_id=stripe_id, details='; '.join(
+                ['added %s' % names[b] for b in sorted(added)] + ['removed %s' % names[b] for b in sorted(removed)]))
     if pdf is not None:
         update_member_vetting_doc(stripe_id, pdf)
         app.logger.info("User %s attached a vetting document to member %s" % (session['email'], stripe_id))
+        log_admin_action('attach_vetting_doc', stripe_id=stripe_id)
     app.logger.info("User %s updated member %s" % (session['email'], stripe_id))
     return jsonify({"ok": True})
 
@@ -2100,6 +2179,9 @@ def api_door_access_assignable_members():
 @api_login_required
 def api_door_access_assign():
     assign_rfid_token(eb_id=request.form.get('eb_id'), stripe_id=request.form.get('stripe_id'))
+    token = get_rfid_token_by_eb_id(request.form.get('eb_id')) or {}
+    log_admin_action('assign_token', stripe_id=request.form.get('stripe_id'),
+                     rfid_token_hex=token.get('rfid_token_hex'), details='EB ID %s' % request.form.get('eb_id'))
     return jsonify({"ok": True})
 
 
@@ -2111,6 +2193,7 @@ def api_door_access_new_token():
         [token], request.form.get('rfid_token_comment', 'PRIMARY'))
     if errors:
         return jsonify({"error": "The token was not added.", "errors": errors}), 400
+    log_admin_action('add_token', rfid_token_hex=token[1], details='EB ID %s' % token[0])
     return jsonify({"ok": True})
 
 
@@ -2126,6 +2209,7 @@ def api_door_access_bulk_new_tokens():
 
     app.logger.info("User %s bulk added %d RFID tokens: %s" % (
         session['email'], len(tokens), ", ".join("%d=%s" % t for t in tokens)))
+    log_admin_action('bulk_add_tokens', details='%d tokens: %s' % (len(tokens), ", ".join("%d=%s" % t for t in tokens)))
     return jsonify({"ok": True, "count": len(tokens)})
 
 
@@ -2144,14 +2228,24 @@ def api_door_access_token_update(rfid_token_hex):
     # update_rfid_token_attributes() reads the token from the form, so it must be this one
     if request.form.get('rfid_token_hex') != rfid_token_hex:
         return api_error("RFID token in the form doesn't match the URL.", 400)
+    before = get_rfid_token_attributes(rfid_token_hex) or {}
     update_rfid_token_attributes(request)
+    after = get_rfid_token_attributes(rfid_token_hex) or {}
+    changes = ['%s: %s → %s' % (f, before.get(f), after.get(f))
+               for f in ('eb_status', 'status', 'eb_id', 'rfid_token_comment') if before.get(f) != after.get(f)]
+    if changes:
+        log_admin_action('update_token', stripe_id=after.get('stripe_id'), rfid_token_hex=rfid_token_hex,
+                         details='; '.join(changes))
     return jsonify({"ok": True})
 
 
 @app.route('/api/dooraccess/unassign', methods=['POST'])
 @api_login_required
 def api_door_access_unassign():
+    token = get_rfid_token_by_eb_id(request.form['eb_id']) or {}
     unassign_rfid_token(request.form['eb_id'])
+    log_admin_action('transfer_token', stripe_id=token.get('stripe_id'), rfid_token_hex=token.get('rfid_token_hex'),
+                     details='Returned to the unassigned pool (EB ID %s)' % request.form['eb_id'])
     return jsonify({"ok": True})
 
 
@@ -2178,6 +2272,12 @@ def api_report_missing_liability_waiver():
 @api_login_required
 def api_report_badges():
     return jsonify({"badges": get_badges(), "holders": get_badge_holders()})
+
+
+@app.route('/api/reports/admin-activity', methods=['GET'])
+@api_login_required
+def api_report_admin_activity():
+    return jsonify(get_admin_log())
 
 
 @app.route('/api/reactivate', methods=['GET'])
@@ -2208,5 +2308,8 @@ def api_offboard_member(stripe_id):
                          "before offboarding." % (member['full_name'],), 400)
 
     results = offboard_member(stripe_id)
+    needs_attention = [step for step, ok, detail in results if not ok]
+    log_admin_action('offboard', stripe_id=stripe_id,
+                     details='Needs attention: ' + '; '.join(needs_attention) if needs_attention else 'All steps done')
     return jsonify({"member": member,
                     "results": [{"step": step, "ok": ok, "detail": detail} for step, ok, detail in results]})

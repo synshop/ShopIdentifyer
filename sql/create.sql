@@ -114,3 +114,13 @@ create table `shopid`.`kv_store` (
 	created_on TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 	changed_on TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+CREATE TABLE `shopid`.`admin_log` (
+  log_id int NOT NULL PRIMARY KEY AUTO_INCREMENT,
+  created_on TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  admin_email varchar(255) NOT NULL,
+  action varchar(64) NOT NULL,
+  stripe_id varchar(255),
+  rfid_token_hex varchar(255),
+  details text,
+  INDEX (stripe_id)
+);

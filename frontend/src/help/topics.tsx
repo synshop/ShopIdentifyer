@@ -601,6 +601,12 @@ export const topics: Record<TopicId, Topic> = {
           <dd>Active members with no signed electronic waiver. They sign it through the membership site.</dd>
           <dt>Member Badges</dt>
           <dd>Who holds each badge, including inactive members who still hold one.</dd>
+          <dt>Admin Activity</dt>
+          <dd>
+            Who did what: admin logins, onboarding, member edits (with what changed), badges, vetting documents, RFID
+            token changes and offboarding. Phone numbers and emergency contacts are logged as changed, without their
+            values.
+          </dd>
         </dl>
       </>
     ),

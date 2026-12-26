@@ -11,29 +11,15 @@ import { type Column, DataTable } from '@/components/data-table'
 import { RouterButton, RouterLink } from '@/components/links'
 import { Loaded } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
-import { memberUrl, text } from '@/lib/format'
-import type { Badge as BadgeType, BadgeHolder, ReportMember } from '@/lib/types'
+import { memberUrl, text, tokenManageUrl } from '@/lib/format'
+import type { AdminLogEntry, Badge as BadgeType, BadgeHolder, ReportMember } from '@/lib/types'
+import { REPORT_NAMES as NAMES } from '@/lib/report-names'
 import { useApi } from '@/lib/use-api'
+import { ReportHeader } from '@/pages/report-header'
 
 type Report = { name: string; description: string; action: ReactNode }
 
-// Shared by the reports list and each report's page heading
-const NAMES = {
-  vettedList: 'Vetted Member List',
-  missingForm: 'Members without a Vetted Membership Form',
-  missingWaiver: 'Members without a Liability Waiver',
-  badges: 'Member Badges',
-}
 
-// A report page's heading and browser tab title
-function ReportHeader({ name }: { name: string }) {
-  return (
-    <>
-      <title>{`SYN Shop Admin Interface - ${name}`}</title>
-      <Header variant="h1" info={<InfoLink />}>{name}</Header>
-    </>
-  )
-}
 
 const reports: Report[] = [
   {
@@ -59,6 +45,11 @@ const reports: Report[] = [
     name: NAMES.badges,
     description: 'Who holds each badge, such as a VCarve Pro license or a Mentor badge.',
     action: <RouterButton href="/admin/reports/badges">View</RouterButton>,
+  },
+  {
+    name: NAMES.adminActivity,
+    description: 'Who logged in, onboarded, edited, offboarded or changed RFID tokens, and when.',
+    action: <RouterButton href="/admin/reports/admin-activity">View</RouterButton>,
   },
 ]
 
@@ -222,6 +213,94 @@ export function BadgeReportPage() {
           inactive members. To give or remove a badge, open the member and edit them.
         </Alert>
         <Loaded state={state}>{({ badges, holders }) => <BadgeHoldersTable badges={badges} holders={holders} />}</Loaded>
+      </SpaceBetween>
+    </ContentLayout>
+  )
+}
+
+// Readable names for admin log actions
+const ACTION_LABELS: Record<string, string> = {
+  login: 'Logged in',
+  onboard: 'Onboarded member',
+  edit_member: 'Edited member',
+  change_badges: 'Changed badges',
+  attach_vetting_doc: 'Attached vetting document',
+  assign_token: 'Assigned token',
+  add_token: 'Added token',
+  bulk_add_tokens: 'Bulk added tokens',
+  update_token: 'Updated token',
+  transfer_token: 'Transferred token',
+  offboard: 'Offboarded member',
+}
+
+const actionLabel = (action: string) => ACTION_LABELS[action] ?? action
+
+const adminLogColumns: Column<AdminLogEntry & { action_label: string }>[] = [
+  { id: 'when', header: 'When', cell: (e) => e.created_on, sortingField: 'created_on' },
+  { id: 'admin', header: 'Admin', cell: (e) => e.admin_email, sortingField: 'admin_email' },
+  { id: 'action', header: 'Action', cell: (e) => e.action_label, sortingField: 'action_label' },
+  {
+    id: 'member',
+    header: 'Member',
+    cell: (e) =>
+      e.stripe_id ? <RouterLink href={memberUrl(e.stripe_id)}>{e.full_name ?? e.stripe_id}</RouterLink> : '',
+    sortingField: 'full_name',
+  },
+  {
+    id: 'token',
+    header: 'RFID token',
+    cell: (e) => (e.rfid_token_hex ? <RouterLink href={tokenManageUrl(e.rfid_token_hex)}>{e.rfid_token_hex}</RouterLink> : ''),
+  },
+  { id: 'details', header: 'Details', cell: (e) => text(e.details) },
+]
+
+const ALL_ACTIONS = { label: 'All actions', value: '' }
+
+function AdminLogTable({ entries }: { entries: AdminLogEntry[] }) {
+  const [action, setAction] = useState('')
+  const rows = entries.map((e) => ({ ...e, action_label: actionLabel(e.action) }))
+  const shown = action ? rows.filter((e) => e.action === action) : rows
+  // One option per action that appears in the log
+  const options = [
+    ALL_ACTIONS,
+    ...[...new Set(entries.map((e) => e.action))].map((a) => ({ label: actionLabel(a), value: a })),
+  ]
+  return (
+    <DataTable
+      items={shown}
+      columns={adminLogColumns}
+      title={`${shown.length} entries`}
+      description="The most recent 1,000 entries, newest first."
+      trackBy="log_id"
+      empty={action ? `No "${actionLabel(action)}" entries` : 'Nothing has been logged yet'}
+      filterPlaceholder="Search by admin, member, token or details"
+      filterFields={['admin_email', 'full_name', 'rfid_token_hex', 'details', 'action_label']}
+      filterControls={
+        <div style={{ flex: '0 0 240px' }}>
+          <Select
+            selectedOption={options.find((o) => o.value === action) ?? ALL_ACTIONS}
+            options={options}
+            onChange={({ detail }) => setAction(detail.selectedOption.value ?? '')}
+            ariaLabel="Filter by action"
+          />
+        </div>
+      }
+      wrapLines={false}
+      hideCounter
+    />
+  )
+}
+
+export function AdminActivityReportPage() {
+  const state = useApi<AdminLogEntry[]>('/api/reports/admin-activity')
+  return (
+    <ContentLayout header={<ReportHeader name={NAMES.adminActivity} />}>
+      <SpaceBetween size="l">
+        <Alert type="info">
+          Every admin login and every change made in ShopIdentifyer: onboarding, member edits, badges, vetting documents,
+          RFID tokens and offboarding. Phone numbers and emergency contacts are logged as changed, without their values.
+        </Alert>
+        <Loaded state={state}>{(entries) => <AdminLogTable entries={entries} />}</Loaded>
       </SpaceBetween>
     </ContentLayout>
   )
