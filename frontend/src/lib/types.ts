@@ -24,6 +24,16 @@ export type AdminLogEntry = {
   full_name: string | null
 }
 
+export type BusiestTimes = {
+  days: number
+  swipes: number
+  // One card swiping in during an hour, however many times it swiped
+  visits: number
+  members: number
+  // grid[weekday][hour] visits, Monday first, in shop time
+  grid: number[][]
+}
+
 export type EventLogEntry = {
   event_id: number
   stripe_id: string | null

@@ -4,5 +4,6 @@ export const REPORT_NAMES = {
   missingForm: 'Members without a Vetted Membership Form',
   missingWaiver: 'Members without a Liability Waiver',
   badges: 'Member Badges',
+  busiestTimes: 'Busiest Days and Hours',
   adminActivity: 'Admin Activity',
 }

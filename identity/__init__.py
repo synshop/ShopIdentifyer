@@ -1590,6 +1590,38 @@ def set_member_badges(stripe_id=None, badge_ids=(), awarded_by=None):
     return sorted(names[b] for b in added), sorted(names[b] for b in removed)
 
 
+# Door visits by day of the week and hour, in shop time, for the Busiest days and
+# hours report. A visit is one card swiping in during an hour, however many times it
+# swiped, so someone popping in and out doesn't count as a crowd.
+def get_busiest_times(days=90):
+    db = get_db()
+    cur = db.cursor()
+    # created_on is a TIMESTAMP: read it as UTC whatever MySQL's time zone is, then
+    # convert here, so hours are right across daylight saving and server settings
+    cur.execute("select @@session.time_zone")
+    session_time_zone = cur.fetchone()[0]
+    cur.execute("set time_zone = '+00:00'")
+    try:
+        cur.execute("select created_on, rfid_token_hex from event_log where event_type = 'ACCESS_GRANT' "
+                    "and created_on >= utc_timestamp() - interval %s day", (days,))
+        rows = cur.fetchall()
+    finally:
+        cur.execute("set time_zone = %s", (session_time_zone,))
+
+    visits = set()
+    for created_on, rfid_token_hex in rows:
+        local = created_on.replace(tzinfo=datetime.timezone.utc).astimezone(SHOP_TIMEZONE)
+        visits.add((local.date(), local.hour, rfid_token_hex))
+
+    # grid[weekday][hour], Monday first
+    grid = [[0] * 24 for _ in range(7)]
+    for date, hour, _ in visits:
+        grid[date.weekday()][hour] += 1
+
+    return {"days": days, "swipes": len(rows), "visits": len(visits),
+            "members": len({token for _, _, token in visits}), "grid": grid}
+
+
 # ---------------------------------------------------------------------------
 # Admin activity log: who did what, for accountability between admins
 # ---------------------------------------------------------------------------
@@ -1901,6 +1933,7 @@ SPA_ADMIN_PAGES = (
     '/admin/reports/missing-liability-waiver',
     '/admin/reports/badges',
     '/admin/reports/admin-activity',
+    '/admin/reports/busiest-times',
     '/member/new/<stripe_id>',
     '/member/<stripe_id>',
     '/member/<stripe_id>/edit',
@@ -2272,6 +2305,18 @@ def api_report_missing_liability_waiver():
 @api_login_required
 def api_report_badges():
     return jsonify({"badges": get_badges(), "holders": get_badge_holders()})
+
+
+BUSIEST_TIMES_RANGES = (30, 90, 365)
+
+
+@app.route('/api/reports/busiest-times', methods=['GET'])
+@api_login_required
+def api_report_busiest_times():
+    days = request.args.get('days', 90, type=int)
+    if days not in BUSIEST_TIMES_RANGES:
+        return api_error("days must be one of %s" % (BUSIEST_TIMES_RANGES,), 400)
+    return jsonify(get_busiest_times(days))
 
 
 @app.route('/api/reports/admin-activity', methods=['GET'])

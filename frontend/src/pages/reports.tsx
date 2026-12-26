@@ -47,6 +47,11 @@ const reports: Report[] = [
     action: <RouterButton href="/admin/reports/badges">View</RouterButton>,
   },
   {
+    name: NAMES.busiestTimes,
+    description: 'When members come in, by day of the week and hour, from door swipes.',
+    action: <RouterButton href="/admin/reports/busiest-times">View</RouterButton>,
+  },
+  {
     name: NAMES.adminActivity,
     description: 'Who logged in, onboarded, edited, offboarded or changed RFID tokens, and when.',
     action: <RouterButton href="/admin/reports/admin-activity">View</RouterButton>,

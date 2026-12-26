@@ -55,6 +55,7 @@ const pages: { path: string; text: string; parent?: string }[] = [
   { path: '/admin/reports/missing-vetted-membership-form', text: 'Missing vetted membership form', parent: '/admin/reports' },
   { path: '/admin/reports/missing-liability-waiver', text: 'Missing liability waiver', parent: '/admin/reports' },
   { path: '/admin/reports/badges', text: 'Member badges', parent: '/admin/reports' },
+  { path: '/admin/reports/busiest-times', text: 'Busiest days and hours', parent: '/admin/reports' },
   { path: '/admin/reports/admin-activity', text: 'Admin activity', parent: '/admin/reports' },
   { path: '/help', text: 'User guide', parent: '/admin' },
   { path: '/member/new/:stripeId', text: 'Onboard member', parent: '/admin/onboard' },

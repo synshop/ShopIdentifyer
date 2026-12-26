@@ -3,3 +3,27 @@
 span:has(> svg.mode-switch) {
   width: 28px !important;
 }
+
+/* Busiest days and hours heatmap: one blue ramp, light to dark, five steps, checked
+   with the dataviz palette validator (--ordinal) against the container surface in each
+   mode (#ffffff light, #161d26 dark). Empty hours are neutral gray, not a blue. */
+:root {
+  --heat-empty: #efefef;
+  --heat-1: #84b9f3;
+  --heat-2: #519ced;
+  --heat-3: #257de0;
+  --heat-4: #1b64be;
+  --heat-5: #0e3d7e;
+  --heat-tooltip-bg: #232f3e;
+  --heat-tooltip-text: #ffffff;
+}
+.awsui-dark-mode {
+  --heat-empty: #2a323d;
+  --heat-1: #1757ac;
+  --heat-2: #257de0;
+  --heat-3: #519ced;
+  --heat-4: #84b9f3;
+  --heat-5: #cce3fd;
+  --heat-tooltip-bg: #e9ebed;
+  --heat-tooltip-text: #0f141a;
+}

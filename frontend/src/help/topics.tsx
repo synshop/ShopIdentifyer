@@ -601,6 +601,12 @@ export const topics: Record<TopicId, Topic> = {
           <dd>Active members with no signed electronic waiver. They sign it through the membership site.</dd>
           <dt>Member Badges</dt>
           <dd>Who holds each badge, including inactive members who still hold one.</dd>
+          <dt>Busiest Days and Hours</dt>
+          <dd>
+            A heatmap of door visits by day of the week and hour, over the last 30 days, 90 days or 12 months. A visit is
+            one card swiping in during an hour, however many times it swiped. Hover over an hour for its count, or open{' '}
+            <strong>Show as a table</strong> for every number.
+          </dd>
           <dt>Admin Activity</dt>
           <dd>
             Who did what: admin logins, onboarding, member edits (with what changed), badges, vetting documents, RFID

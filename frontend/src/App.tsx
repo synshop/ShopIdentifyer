@@ -16,6 +16,7 @@ import { NotFoundPage } from '@/pages/not-found'
 import { OffboardPage } from '@/pages/offboard'
 import { OnboardPage } from '@/pages/onboard'
 import { ReactivatePage } from '@/pages/reactivate'
+import { BusiestTimesReportPage } from '@/pages/busiest-times'
 import {
   AdminActivityReportPage,
   BadgeReportPage,
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="reports/missing-vetted-membership-form" element={<MissingVettedFormReportPage />} />
           <Route path="reports/missing-liability-waiver" element={<MissingWaiverReportPage />} />
           <Route path="reports/badges" element={<BadgeReportPage />} />
+          <Route path="reports/busiest-times" element={<BusiestTimesReportPage />} />
           <Route path="reports/admin-activity" element={<AdminActivityReportPage />} />
         </Route>
         <Route path="member/new/:stripeId" element={<NewMemberPage />} />
