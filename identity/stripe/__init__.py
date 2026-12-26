@@ -38,7 +38,39 @@ def effective_coupon(subscription, customer):
     return None
 
 
-def get_customer_attributes(subscription):
+# Expanded on every subscription fetch, so one request carries everything the cache
+# needs: no per-member requests for the customer or their last payment
+SUBSCRIPTION_EXPAND = ["customer", "latest_invoice.payment_intent"]
+
+
+def last_payment_status(subscription):
+    # The status of the payment for the member's latest invoice, e.g. "succeeded" or
+    # "requires_payment_method". Payments that aren't membership invoices (donations,
+    # merch) don't count. An invoice paid without a card payment ($0 with a 100% off
+    # coupon, or covered by credit) counts as succeeded.
+    invoice = subscription.get("latest_invoice")
+    if not invoice or isinstance(invoice, str):
+        return None
+    payment_intent = invoice.get("payment_intent")
+    if payment_intent and not isinstance(payment_intent, str):
+        return payment_intent.status
+    if invoice.get("status") == "paid":
+        return PAYMENT_SUCCEEDED
+    return None
+
+
+def plan_description(subscription, product_names):
+    # Prices without a nickname fall back to the product name, then the price id
+    names = []
+    for item in subscription["items"]["data"]:
+        plan = item.plan
+        product = plan.product
+        product_id = product if isinstance(product, str) else product.id
+        names.append(plan.nickname or product_names.get(product_id) or plan.id)
+    return " + ".join(names)
+
+
+def get_customer_attributes(subscription, product_names):
 
     # User Model
     user = {
@@ -56,7 +88,8 @@ def get_customer_attributes(subscription):
         "stripe_coupon_percent_off": None
     }
 
-    customer = stripe.Customer.retrieve(subscription.customer)
+    # Expanded by SUBSCRIPTION_EXPAND
+    customer = subscription.customer
 
     user["stripe_id"] = customer.id
     user["stripe_email"] = customer.email.lower()
@@ -79,22 +112,17 @@ def get_customer_attributes(subscription):
         # 100 means the coupon makes the membership free
         user["stripe_coupon_percent_off"] = coupon.get("percent_off")
 
-    # Determine if member is in good standing 
-    for last_payment_intent in stripe.PaymentIntent.list(customer=subscription.customer, limit=1):
-        user["stripe_last_payment_status"] = last_payment_intent.status
-
-    sub_array = []
-    subs = stripe.Subscription.retrieve(subscription.id, expand=['items.data.plan.product'])
-    for s in subs['items']['data']:
-        # Prices without a nickname fall back to the product name, then the price id
-        product = s.plan.product
-        product_name = None if isinstance(product, str) else getattr(product, 'name', None)
-        sub_array.append(s.plan.nickname or product_name or s.plan.id)
-    
-    subs_string = ' + '.join(sub_array)
-    user["stripe_subscription_description"] = subs_string
+    user["stripe_last_payment_status"] = last_payment_status(subscription)
+    user["stripe_subscription_description"] = plan_description(subscription, product_names)
 
     return user
+
+
+def get_product_names():
+    # Product names by id, for prices without a nickname. Expanding the product on the
+    # subscription list would go past Stripe's four-level expand limit
+    # (data.items.data.price.product), so they're fetched once here instead
+    return {p.id: p.name for p in stripe.Product.list(limit=100).auto_paging_iter()}
 
 # When a customer has more than one subscription, the cache keeps the one with the
 # best status (earliest in this list), then the most recently created
@@ -106,28 +134,37 @@ def _subscription_rank(subscription):
         if status in SUBSCRIPTION_STATUS_PREFERENCE else len(SUBSCRIPTION_STATUS_PREFERENCE)
     return (status_rank, -subscription.created)
 
-def get_stripe_customers(incremental=False):
+def get_stripe_customers():
 
     # stripe_cache holds one row per customer, so pick one subscription for each
     by_customer = {}
-    for subscription in stripe.Subscription.list().auto_paging_iter():
-        current = by_customer.get(subscription.customer)
+    # 100 per page (the most Stripe allows), each with its customer and latest invoice
+    # expanded, so a rebuild takes a few requests rather than several per member
+    subscriptions = stripe.Subscription.list(limit=100, expand=["data." + e for e in SUBSCRIPTION_EXPAND])
+    for subscription in subscriptions.auto_paging_iter():
+        customer_id = subscription.customer.id
+        current = by_customer.get(customer_id)
         if current is None:
-            by_customer[subscription.customer] = subscription
+            by_customer[customer_id] = subscription
             continue
 
         keep, drop = sorted((current, subscription), key=_subscription_rank)
         app.logger.warning("customer %s has more than one subscription, keeping %s (%s) over %s (%s)",
-                           subscription.customer, keep.id, keep.status, drop.id, drop.status)
-        by_customer[subscription.customer] = keep
+                           customer_id, keep.id, keep.status, drop.id, drop.status)
+        by_customer[customer_id] = keep
 
-    return [get_customer_attributes(s) for s in by_customer.values()]
+    product_names = get_product_names()
+    return [get_customer_attributes(s, product_names) for s in by_customer.values()]
 
 def get_realtime_stripe_info(subscription_id=None):
     
-    subscription = stripe.Subscription.retrieve(subscription_id)
+    # A single subscription can expand the product too (items.data.plan.product is four
+    # levels), so this is one request, with no product lookup
+    subscription = stripe.Subscription.retrieve(
+        subscription_id, expand=SUBSCRIPTION_EXPAND + ["items.data.plan.product"])
+    product_names = {item.plan.product.id: item.plan.product.name for item in subscription["items"]["data"]}
 
-    return get_customer_attributes(subscription)
+    return get_customer_attributes(subscription, product_names)
 
 def member_is_in_good_standing(subscription_id=None):
 
@@ -137,6 +174,10 @@ def member_is_in_good_standing(subscription_id=None):
     stripe_subscription_description = member_stripe_info['stripe_subscription_description']
 
     if stripe_subscription_description == FREE_MEMBERSHIP:
+        return True
+
+    # A 100% off coupon means nothing is charged, so there's no payment to have failed
+    if member_stripe_info['stripe_coupon_percent_off'] == 100 and subscription_status == ACTIVE_SUBSCRIPTION:
         return True
     
     if payment_status == PAYMENT_SUCCEEDED and subscription_status == ACTIVE_SUBSCRIPTION:
