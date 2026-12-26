@@ -4,8 +4,10 @@ import ColumnLayout from '@cloudscape-design/components/column-layout'
 import Container from '@cloudscape-design/components/container'
 import ContentLayout from '@cloudscape-design/components/content-layout'
 import Header from '@cloudscape-design/components/header'
+import Select from '@cloudscape-design/components/select'
 import SpaceBetween from '@cloudscape-design/components/space-between'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
+import { useState } from 'react'
 
 import { type Column, DataTable } from '@/components/data-table'
 import { EventTable } from '@/components/event-table'
@@ -27,6 +29,12 @@ function memberWarning(m: AdminMember): string | null {
 
 // A member plus their warning ('' if none), stored as a field so the search box can match it
 type MemberRow = AdminMember & { attention: string }
+
+// The Active members table's dropdown
+const MEMBER_FILTERS = [
+  { label: 'All members', value: 'all' },
+  { label: 'Payment issue', value: 'payment-issue' },
+]
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
@@ -95,6 +103,7 @@ const memberColumns: Column<MemberRow>[] = [
 
 export function AdminPage() {
   const state = useApi<AdminData>('/api/admin')
+  const [memberFilter, setMemberFilter] = useState('all')
 
   return (
     <ContentLayout header={<Header variant="h1" info={<InfoLink />}>Dashboard</Header>}>
@@ -136,14 +145,26 @@ export function AdminPage() {
             />
 
             <DataTable
-              items={members.map((m) => ({ ...m, attention: memberWarning(m) ?? '' }))}
+              items={members
+                .map((m) => ({ ...m, attention: memberWarning(m) ?? '' }))
+                .filter((m) => memberFilter === 'all' || m.attention === 'Payment issue')}
               columns={memberColumns}
               title="Active members"
               wrapLines={false}
               compact
               trackBy="stripe_id"
-              empty="No active members"
+              empty={memberFilter === 'all' ? 'No active members' : 'No members with a payment issue'}
               filterPlaceholder="Search members"
+              filterControls={
+                <div style={{ flex: '0 0 220px' }}>
+                  <Select
+                    selectedOption={MEMBER_FILTERS.find((o) => o.value === memberFilter) ?? MEMBER_FILTERS[0]}
+                    onChange={({ detail }) => setMemberFilter(detail.selectedOption.value ?? 'all')}
+                    options={MEMBER_FILTERS}
+                    ariaLabel="Show members"
+                  />
+                </div>
+              }
               defaultSort={{ column: memberColumns[0] }}
             />
           </SpaceBetween>
