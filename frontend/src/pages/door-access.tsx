@@ -5,10 +5,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 
 import { type Column, DataTable } from '@/components/data-table'
-import { ExternalLink, RouterButton, RouterLink } from '@/components/links'
+import { RouterButton, RouterLink } from '@/components/links'
 import { Loaded, Mono } from '@/components/page'
 import { InfoLink } from '@/help/info-link'
-import { hexToInt, stripeCustomerUrl, text, tokenManageUrl } from '@/lib/format'
+import { hexToInt, memberUrl, text, tokenManageUrl } from '@/lib/format'
 import type { AssignedToken, UnassignedToken } from '@/lib/types'
 import { useApi } from '@/lib/use-api'
 
@@ -64,7 +64,7 @@ function assignedColumns(inactive: boolean): Column<AssignedToken>[] {
     {
       id: 'member',
       header: 'Attached to',
-      cell: (t) => <ExternalLink href={stripeCustomerUrl(t.stripe_id)}>{t.full_name}</ExternalLink>,
+      cell: (t) => <RouterLink href={memberUrl(t.stripe_id)}>{t.full_name}</RouterLink>,
       sortingField: 'full_name',
     },
     { id: 'created', header: 'Created on', cell: (t) => t.created_on, sortingField: 'created_on' },
