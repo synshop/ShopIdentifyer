@@ -18,6 +18,10 @@ SMTP_PORT = 465
 SMTP_ALERT_TO = "foo@example.org"
 SMTP_ALERT_FROM = "smang@example.org"
 
+# Where ShopIdentifyer is reached from a desktop. Alert emails link to it on desktops
+# only (phones can't reach it). Leave empty for no links.
+SITE_URL = "https://shopid.example.org"
+
 DATABASE_USER = 'synshop'
 DATABASE_HOST = 'localhost'
 DATABASE_PORT = 3306

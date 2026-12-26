@@ -2,6 +2,7 @@ import base64
 import bcrypt
 import datetime
 import decimal
+import html
 import io
 import os
 import json
@@ -317,48 +318,248 @@ def is_admin(email=None):
             return False
    
 
+# --- HTML email helpers
+#
+# Alert emails are one column of cards with inline styles, the only styling email
+# clients reliably keep, so they read on a phone without zooming or scrolling sideways.
+# Links into ShopIdentifyer only help on a desktop, since it isn't reachable from
+# phones, so they carry the desktop-only class, which a media query in the page head
+# hides on narrow screens. A client that drops the <style> block shows them everywhere,
+# which is harmless. With no SITE_URL in the config there are no links at all.
+
+EMAIL_FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+EMAIL_MUTED = "#5f6b7a"
+EMAIL_LINK = "#006ce0"
+
+
+# "past_due" -> "Past due", "requires_payment_method" -> "Requires payment method"
+def _humanize(value):
+    return str(value).replace('_', ' ').capitalize() if value else 'None'
+
+
+# The full ShopIdentifyer URL for a path such as /member/cus_123, or None when the
+# config has no SITE_URL
+def _site_url(path):
+    base = (getattr(config, 'SITE_URL', '') or '').rstrip('/')
+    return base + path if base else None
+
+
+def _email_row(label, value):
+    return ('<tr><td style="padding:2px 12px 2px 0;color:%s;white-space:nowrap;vertical-align:top">%s</td>'
+            '<td style="padding:2px 0;word-break:break-word">%s</td></tr>' % (EMAIL_MUTED, label, value))
+
+
+# A small "Open in ShopIdentifyer" link under a card, shown on desktops only
+def _email_card_link(url, label="Open in ShopIdentifyer"):
+    if not url:
+        return ''
+    return ('<div class="desktop-only" style="margin:8px 0 0;font-size:14px">'
+            '<a href="%s" style="color:%s">%s &rsaquo;</a></div>' % (html.escape(url), EMAIL_LINK, label))
+
+
+# A button, shown on desktops only
+def _email_button(url, label):
+    if not url:
+        return ''
+    return ('<div class="desktop-only" style="margin:16px 0 0">'
+            '<a href="%s" style="display:inline-block;background:%s;color:#ffffff;text-decoration:none;'
+            'font-weight:600;font-size:15px;padding:10px 18px;border-radius:20px">%s</a></div>'
+            % (html.escape(url), EMAIL_LINK, label))
+
+
+def _email_card(title, rows, accent, link=''):
+    return ('<div style="border:1px solid #d1d5db;border-left:4px solid %s;border-radius:8px;padding:12px 14px;'
+            'margin:0 0 12px">'
+            '<div style="font-size:17px;font-weight:600;margin:0 0 6px">%s</div>'
+            '<table role="presentation" style="border-collapse:collapse;font-size:15px;line-height:1.4">%s</table>'
+            '%s</div>' % (accent, html.escape(title or ''), ''.join(rows), link))
+
+
+def _email_page(heading, body, footer):
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<style>@media only screen and (max-width:600px){'
+        '.desktop-only{display:none !important;max-height:0;overflow:hidden}}</style></head>'
+        '<body style="margin:0;padding:0;background:#f4f4f4">'
+        '<div style="max-width:600px;margin:0 auto;padding:16px;background:#ffffff;color:#0f141a;%s">'
+        '<h1 style="font-size:22px;margin:4px 0 12px">%s</h1>%s'
+        '<p style="margin:28px 0 0;color:%s;font-size:13px">%s</p>'
+        '</div></body></html>' % (EMAIL_FONT, heading, body, EMAIL_MUTED, footer))
+
+
+def _send_email(subject, text, html_body):
+    msg = EmailMessage()
+    msg["to"] = config.SMTP_ALERT_TO
+    msg["from"] = config.SMTP_ALERT_FROM
+    msg["Subject"] = subject
+    msg.set_content(text)
+    msg.add_alternative(html_body, subtype='html')
+    with smtplib.SMTP_SSL(config.SMTP_SERVER, config.SMTP_PORT) as smtp:
+        smtp.login(app.config['SMTP_USERNAME'], app.config['SMTP_PASSWORD'])
+        smtp.send_message(msg)
+
+
+def _member_path(stripe_id):
+    return '/member/' + urllib.parse.quote(stripe_id or '', safe='')
+
+
+def _token_path(rfid_token_hex):
+    return '/admin/dooraccess/tokenattributes/edit?rfid_token_hex=' + urllib.parse.quote(rfid_token_hex or '', safe='')
+
+
+def _swipe_time():
+    return datetime.datetime.now(SHOP_TIMEZONE).strftime('%a %b %-d, %-I:%M %p')
+
+
 # Send a nightly report of members who need offboarding
-def send_offboarding_report_email(members, bad_standing=()):
-    email_subject = "[OFFBOARDING] - %s member(s) need offboarding, %s in bad standing" % (
+#
+# Builds the report as (subject, plain text, HTML)
+def build_offboarding_report(members, bad_standing=()):
+    esc = html.escape
+
+    subject = "[OFFBOARDING] - %s member(s) need offboarding, %s in bad standing" % (
         len(members), len(bad_standing))
 
-    lines = []
+    # --- Plain text, for mail clients that don't show HTML
+    text = ["%d NEED OFFBOARDING" % len(members),
+            "No Stripe subscription, but they still have access.",
+            "Offboard them in ShopIdentifyer: Members > Offboard.", ""]
     for m in members:
         tokens = ", ".join(t['rfid_token_hex'] for t in m['rfid_tokens']) or "none"
-        lines.append("%s (%s)\n      Status: %s, %s\n      RFID Token(s): %s\n      Discord: %s" % (
-            m['full_name'], m['stripe_id'], m['member_status'], m['is_vetted'], tokens,
-            m['discord_username'] or "none"))
-
-    bad_lines = []
+        text += ["- %s" % m['full_name'],
+                 "  Status: %s, %s" % (m['member_status'], m['is_vetted']),
+                 "  RFID tokens: %s" % tokens,
+                 "  Discord: %s" % (m['discord_username'] or "none"), ""]
+    if not members:
+        text += ["None", ""]
+    text += ["", "%d IN BAD STANDING (heads up, no action needed yet)" % len(bad_standing),
+             "Past due or unpaid. Stripe cancels the subscription if payment keeps failing,",
+             "and they'll then need offboarding.", ""]
     for m in bad_standing:
-        bad_lines.append("%s (%s)\n      Subscription: %s, %s\n      Last Payment: %s\n      Email: %s\n"
-                         "      Has RFID Token(s): %s" % (
-            m['full_name'], m['stripe_id'], m['subscription_description'], m['subscription_status'],
-            m['last_payment_status'], m['email'], member_has_authorized_rfid(m['stripe_id'])))
+        text += ["- %s" % m['full_name'],
+                 "  %s: %s" % (m['subscription_description'], _humanize(m['subscription_status'])),
+                 "  Last payment: %s" % _humanize(m['last_payment_status']),
+                 "  Email: %s" % (m['email'] or "none"),
+                 "  Door access: %s" % ("yes" if m['has_rfid'] else "no"), ""]
+    if not bad_standing:
+        text += ["None", ""]
 
-    email_body = "NEED OFFBOARDING\n" \
-                 "These members no longer have a Stripe subscription but still have access.\n" \
-                 "Offboard them at /admin/offboard\n\n" + ("\n\n".join(lines) or "None") + "\n\n\n" \
-                 "BAD STANDING (heads up, no action needed yet)\n" \
-                 "These active members have a past due or unpaid subscription. Stripe will cancel it\n" \
-                 "if payment keeps failing, and they'll then show up for offboarding.\n\n" + \
-                 ("\n\n".join(bad_lines) or "None") + "\n"
+    # --- HTML
+    def section(heading, count, intro, cards, empty):
+        return ('<h2 style="font-size:19px;margin:28px 0 4px">%s <span style="color:%s;font-weight:400">(%d)</span></h2>'
+                '<p style="margin:0 0 14px;color:%s;font-size:15px">%s</p>%s'
+                % (heading, EMAIL_MUTED, count, EMAIL_MUTED, intro,
+                   ''.join(cards) or '<p style="font-size:15px">%s</p>' % empty))
+
+    offboard_cards = [_email_card(m['full_name'] or m['stripe_id'], [
+        _email_row('Status', '%s, %s' % (esc(m['member_status']), esc(m['is_vetted']))),
+        _email_row('RFID tokens', esc(", ".join(t['rfid_token_hex'] for t in m['rfid_tokens']) or "None")),
+        _email_row('Discord', esc(m['discord_username'] or "None")),
+    ], '#d63f38', _email_card_link(_site_url(_member_path(m['stripe_id'])))) for m in members]
+
+    bad_cards = [_email_card(m['full_name'] or m['stripe_id'], [
+        _email_row('Plan', esc(m['subscription_description'] or "None")),
+        _email_row('Status', esc(_humanize(m['subscription_status']))),
+        _email_row('Last payment', esc(_humanize(m['last_payment_status']))),
+        _email_row('Email', '<a href="mailto:%s" style="color:%s">%s</a>' % (esc(m['email']), EMAIL_LINK, esc(m['email']))
+                   if m['email'] else 'None'),
+        _email_row('Door access', 'Yes' if m['has_rfid'] else 'No'),
+    ], '#c33d00' if m['subscription_status'] == 'unpaid' else '#f2a600',
+        _email_card_link(_site_url(_member_path(m['stripe_id'])))) for m in bad_standing]
+
+    body = (
+        '<div style="font-size:16px;line-height:1.5">'
+        '<strong>%d</strong> to offboard &middot; <strong>%d</strong> in bad standing</div>%s%s%s'
+    ) % (len(members), len(bad_standing),
+         _email_button(_site_url('/admin/offboard'), 'Open the Offboard page') if members else '',
+         section('Need offboarding', len(members),
+                 'No Stripe subscription, but they still have access. Remove their cards from the door controller, '
+                 'then offboard them in ShopIdentifyer: <strong>Members &rsaquo; Offboard</strong>.',
+                 offboard_cards, 'Nobody needs offboarding.'),
+         section('Bad standing', len(bad_standing),
+                 'Heads up, no action needed yet. Past due or unpaid: Stripe cancels the subscription if payment '
+                 'keeps failing, and they&rsquo;ll then need offboarding.',
+                 bad_cards, 'Nobody is in bad standing.'))
+
+    html_body = _email_page('Offboarding report', body,
+                            'Sent nightly by ShopIdentifyer. Nobody is offboarded automatically.')
+    return subject, "\n".join(text), html_body
+
+
+def send_offboarding_report_email(members, bad_standing=()):
+    bad_standing = [dict(m, has_rfid=member_has_authorized_rfid(m['stripe_id'])) for m in bad_standing]
+    email_subject, email_text, email_html = build_offboarding_report(members, bad_standing)
 
     if config.SMTP_SEND_EMAIL:
         app.logger.info("Sending offboarding report email")
-        msg = EmailMessage()
-        msg["to"] = config.SMTP_ALERT_TO
-        msg["from"] = config.SMTP_ALERT_FROM
-        msg["Subject"] = email_subject
-        msg.set_content(email_body)
-        with smtplib.SMTP_SSL(config.SMTP_SERVER, config.SMTP_PORT) as smtp:
-            smtp.login(app.config['SMTP_USERNAME'], app.config['SMTP_PASSWORD'])
-            smtp.send_message(msg)
+        _send_email(email_subject, email_text, email_html)
     else:
         app.logger.info("[OFFBOARD REPORT][EMAIL DISABLED] - %s member(s) need offboarding: %s; "
                         "%s in bad standing: %s" % (
             len(members), ", ".join(m['stripe_id'] for m in members),
             len(bad_standing), ", ".join(m['stripe_id'] for m in bad_standing)))
+
+
+# --- Door swipe alerts
+
+# Builds a swipe alert for a member as (subject, plain text, HTML). in_good_standing
+# picks between the plain swipe notice and the Stripe issue warning.
+def build_door_access_alert(member, stripe_info, in_good_standing, swiped_at):
+    esc = html.escape
+    name = member['full_name']
+    discord = member['discord_username'] or None
+    plan = stripe_info['stripe_subscription_description']
+    status = _humanize(stripe_info['stripe_subscription_status'])
+    payment = _humanize(stripe_info['stripe_last_payment_status'])
+
+    if in_good_standing:
+        subject = "[DOOR ACCESS ALERT] - %s (%s) swiped in" % (name, member['discord_username'])
+        heading, accent = 'Member swiped in', '#00802f'
+        intro = '%s swiped in at %s.' % (name, swiped_at)
+    else:
+        subject = "[DOOR ACCESS ALERT] - %s swiped in but has a Stripe issue" % (name,)
+        heading, accent = 'Swipe with a Stripe issue', '#c33d00'
+        intro = ('%s swiped in at %s, but their Stripe subscription isn\'t in good standing. '
+                 'Check their payment.' % (name, swiped_at))
+
+    text = [intro, "",
+            "Name: %s" % name,
+            "Discord: %s" % (discord or "none"),
+            "Plan: %s" % plan,
+            "Status: %s" % status,
+            "Last payment: %s" % payment, ""]
+
+    card = _email_card(name, [
+        _email_row('Discord', esc(discord or 'None')),
+        _email_row('Plan', esc(plan or 'None')),
+        _email_row('Status', esc(status)),
+        _email_row('Last payment', esc(payment)),
+        _email_row('Swiped in', esc(swiped_at)),
+    ], accent, _email_card_link(_site_url(_member_path(member['stripe_id']))))
+
+    body = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5">%s</p>%s' % (esc(intro), card)
+    html_body = _email_page(heading, body, 'Sent by ShopIdentifyer when a member swipes in.')
+    return subject, "\n".join(text), html_body
+
+
+# Builds the alert for a token that isn't attached to a member as (subject, plain text, HTML)
+def build_unassigned_token_alert(rfid_token_hex, swiped_at):
+    esc = html.escape
+    subject = "[UNASSIGNED RFID ALERT] - The token %s is being used to swipe in but is not attached to a member" % (
+        rfid_token_hex,)
+    intro = ('The RFID token %s was used to swipe in at %s, but it isn\'t attached to a member, '
+             'so there\'s no Stripe information for it.' % (rfid_token_hex, swiped_at))
+    text = [intro, ""]
+
+    card = _email_card(rfid_token_hex, [
+        _email_row('Member', 'None'),
+        _email_row('Swiped in', esc(swiped_at)),
+    ], '#c33d00', _email_card_link(_site_url(_token_path(rfid_token_hex)), 'Manage this token'))
+
+    body = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5">%s</p>%s' % (esc(intro), card)
+    html_body = _email_page('Unassigned token used', body, 'Sent by ShopIdentifyer when a token swipes in.')
+    return subject, "\n".join(text), html_body
 
 
 # Send alert email about a member swiping in
@@ -367,83 +568,22 @@ def send_payment_alert_email(sub_id=None):
     stripe_info = identity.stripe.get_realtime_stripe_info(sub_id)
     member = get_member(stripe_info['stripe_id'])
 
-    email_body_data = (
-        member['full_name'],
-        stripe_info['stripe_subscription_description'],
-        stripe_info['stripe_last_payment_status']
-    )
-
-    email_subject = "[DOOR ACCESS ALERT] - %s swiped in but has a Stripe issue" % (member['full_name'],)
-    email_body = """
-    The following member swiped in but their Stripe status is delinquent
-
-    Name:
-    %s
-    
-    Stripe Subscription:
-    %s
-    
-    Last Payment Status:
-    %s
-
-    """ % email_body_data
-
     if config.SMTP_SEND_EMAIL:
         app.logger.info("Sending alert email regarding a delinquent door swipe")
-        msg = EmailMessage()
-        msg["to"] = config.SMTP_ALERT_TO
-        msg["from"] = config.SMTP_ALERT_FROM
-        msg["Subject"] = email_subject
-        msg.set_content(email_body)
-        with smtplib.SMTP_SSL(config.SMTP_SERVER, config.SMTP_PORT) as smtp:
-            smtp.login(app.config['SMTP_USERNAME'], app.config['SMTP_PASSWORD'])
-            smtp.send_message(msg)
+        _send_email(*build_door_access_alert(member, stripe_info, False, _swipe_time()))
     else:
         log_message = "[EMAIL DISABLED] - Logging swipe event for delinquent member %s" % (stripe_info['stripe_id'],)
         app.logger.info(log_message)
 
-    # Send an alert email about a valid door access event
 
-
+# Send an alert email about a valid door access event
 def send_door_access_alert_email(sub_id=None):
     stripe_info = identity.stripe.get_realtime_stripe_info(sub_id)
     member = get_member(stripe_info['stripe_id'])
 
-    email_body_data = (
-        member['full_name'],
-        stripe_info['stripe_subscription_description'],
-        stripe_info['stripe_last_payment_status'],
-        member['discord_username'],
-    )
-
-    email_subject = "[DOOR ACCESS ALERT] - %s (%s) swiped in" % (member['full_name'],member['discord_username'])
-    email_body = """
-    The following member swiped in:
-
-    Name:
-    %s
-    
-    Stripe Subscription:
-    %s
-    
-    Last Payment Status:
-    %s
-
-    Discord Username:
-    %s
-
-    """ % email_body_data
-
     if config.SMTP_SEND_EMAIL:
         app.logger.info("[DOOR ACCESS ALERT] - %s swiped in" % (member['full_name'],))
-        msg = EmailMessage()
-        msg["to"] = config.SMTP_ALERT_TO
-        msg["from"] = config.SMTP_ALERT_FROM
-        msg["Subject"] = email_subject
-        msg.set_content(email_body)
-        with smtplib.SMTP_SSL(config.SMTP_SERVER, config.SMTP_PORT) as smtp:
-            smtp.login(app.config['SMTP_USERNAME'], app.config['SMTP_PASSWORD'])
-            smtp.send_message(msg)
+        _send_email(*build_door_access_alert(member, stripe_info, True, _swipe_time()))
     else:
         log_message = "[EMAIL DISABLED] - Logging swipe event for valid member %s" % (stripe_info['stripe_id'],)
         app.logger.info(log_message)
@@ -453,20 +593,8 @@ def send_door_access_alert_email(sub_id=None):
 # but is not assigned to a member in the system
 def send_na_stripe_id_alert_email(rfid_id_token_hex=None):
     if config.SMTP_SEND_EMAIL:
-        app.logger.info("Sending alert email regarding a delinquent door swipe")
-
-        email_subject = "[UNASSIGNED RFID ALERT] - The token %s is being used to swipe in but is not attached to a member" % (
-            rfid_id_token_hex,)
-        email_body = "NO STRIPE INFORMATION IS AVAILABLE FOR RFID TOKEN %s" % (rfid_id_token_hex,)
-
-        msg = EmailMessage()
-        msg["to"] = config.SMTP_ALERT_TO
-        msg["from"] = config.SMTP_ALERT_FROM
-        msg["Subject"] = email_subject
-        msg.set_content(email_body)
-        with smtplib.SMTP_SSL(config.SMTP_SERVER, config.SMTP_PORT) as smtp:
-            smtp.login(app.config['SMTP_USERNAME'], app.config['SMTP_PASSWORD'])
-            smtp.send_message(msg)
+        app.logger.info("Sending alert email regarding an unassigned token swipe")
+        _send_email(*build_unassigned_token_alert(rfid_id_token_hex, _swipe_time()))
     else:
         log_message = "[EMAIL DISABLED] - The token %s is being used to swipe in but is not attached to a member" % (
             rfid_id_token_hex,)
